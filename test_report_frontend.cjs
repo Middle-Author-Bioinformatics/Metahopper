@@ -30,7 +30,7 @@ class Element{
 }
 const canvasFills=[];
 const canvasLabels=[],palette={'--ink':'#16222b','--mut':'#63757f','--grid':'#e3eaed'};
-const context2d={globalAlpha:1,fillStyle:'',clearRect(){canvasFills.length=0;canvasLabels.length=0;},arc(x,y,r){this.lastArc={x,y,r};},fill(){canvasFills.push({colour:this.fillStyle,alpha:this.globalAlpha,point:this.lastArc});},setTransform(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(value){canvasLabels.push({value,colour:this.fillStyle});},save(){},translate(){},rotate(){},restore(){},closePath(){},setLineDash(){}};
+const context2d={globalAlpha:1,fillStyle:'',clearRect(){canvasFills.length=0;canvasLabels.length=0;},arc(x,y,r){this.lastArc={x,y,r};},fill(){canvasFills.push({colour:this.fillStyle,alpha:this.globalAlpha,point:this.lastArc});},setTransform(){},beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},stroke(){},fillText(value){canvasLabels.push({value,colour:this.fillStyle});},save(){},translate(){},rotate(){},restore(){},closePath(){},setLineDash(){}};
 for(const match of html.matchAll(/<(\w+)\b([^>]*\bid="([^"]+)"[^>]*)>/g)){
  const element=new Element(match[1]);elements.set(match[3],element);
  const value=match[2].match(/\bvalue="([^"]*)"/);if(value)element.value=value[1];

@@ -479,6 +479,31 @@ def build_catalog(root, stage='final', contig_ids=None, graph_paths=(), max_node
     for cid in wanted:
         if cid not in result['contigs'] and cid not in result['unmapped']:
             result['unmapped'][cid] = 'provenance_unavailable'
+    # A contig's mapped read depth is a segment measurement only when it maps
+    # to one equally long segment. Never spread whole-path depth over its nodes.
+    coverage = {}
+    for row in table(base / 'classification/contig_classification.tsv'):
+        try:
+            value = float(row.get('mean_depth', row.get('coverage', '')))
+            if 0 <= value < float('inf'):
+                coverage[row['contig']] = value
+        except (ValueError, TypeError, KeyError):
+            pass
+    by_graph = {data[0]['id']: data[1] for data in loaded.values() if data is not None}
+    depths = defaultdict(list)
+    for cid, mappings in result['contigs'].items():
+        for mapping in mappings:
+            if cid not in coverage or len(mapping['steps']) != 1:
+                continue
+            node = by_graph[mapping['graph']][mapping['steps'][0][0]]
+            if result['lengths'].get(cid) == node['length']:
+                depths[(mapping['graph'], node['id'])].append(coverage[cid])
+    for (gid, sid), values in depths.items():
+        node = by_graph[gid][sid]
+        # Conflicting mappings are not a segment-level coverage estimate.
+        if node.get('depth') is None and len(set(values)) == 1:
+            node['depth'] = values[0]
+            node['depth_source'] = 'mapped_contig'
     compact_catalog(result)
     result['counts'] = dict(graphs=len(result['graphs']), matched_contigs=len(result['contigs']),
                             unmatched_contigs=len(result['unmapped']))
@@ -542,10 +567,24 @@ VIEWER_HTML = r'''
     <button id="graph-fit" type="button">Fit graph</button>
     <button id="graph-download" type="button" disabled>Download SVG</button>
   </div>
+  <div class="row" style="margin-top:10px">
+    <button id="graph-select-all" type="button">Select all nodes</button>
+    <button id="graph-select-none" type="button">Clear node selection</button>
+    <button id="graph-export-tsv" type="button" disabled>Export selected nodes (TSV)</button>
+    <button id="graph-export-fasta" type="button" disabled>Export selected nodes (FASTA)</button>
+    <span id="graph-selection-count" role="status">0 nodes selected</span>
+  </div>
+  <p class="note">Hover for length and coverage; click to select for export; drag to move. Length scales with bp; thickness with coverage. Connector width uses endpoint coverage, not link support.</p>
   <p id="graph-status" class="note" role="status"></p>
   <p id="graph-sources" class="note"></p>
   <div id="graph-stage" class="graph-stage"></div>
-  <p id="graph-detail" class="note graph-detail"></p>
+  <div id="graph-tooltip" class="tip graph-tooltip" role="tooltip"></div>
+  <p id="graph-export-status" class="note" role="status"></p>
+  <details><summary>Local source graph for FASTA export (offline or large graphs)</summary>
+    <label for="graph-sequence-source">Source graph</label><select id="graph-sequence-source"></select>
+    <label for="graph-sequence-file">Matching GFA file; sequences must be present in S records</label>
+    <input id="graph-sequence-file" type="file" accept=".gfa,.gfa.gz">
+  </details>
   <details id="graph-unmapped"><summary>Contigs without a usable graph mapping</summary><p id="graph-missing" class="note graph-detail"></p></details>
   <details><summary>Load graph data for an existing report</summary>
     <input id="graph-file" type="file" accept=".json,application/json">
@@ -557,6 +596,7 @@ VIEWER_JS = r'''
   var graphData=DATA.assemblyGraphs||{schema:'metahopper-graphs-1',graphs:[],contigs:{},unmapped:{},warnings:[]};
   var graphSelection=[],graphSvg=null,graphGroup=null,graphNodes=[],graphEdges=[],graphTransform={x:0,y:0,k:1};
   var graphNodeMap=new Map(),graphAdj=new Map(),graphIndex=new Map(),graphDrag=null;
+  var graphPicked=new Set(),graphLocalFiles=new Map(),graphExportBusy=false;
   var SVG_NS='http://www.w3.org/2000/svg';
   function svgElement(tag,attrs,text){
     var element=document.createElementNS(SVG_NS,tag);
@@ -566,6 +606,22 @@ VIEWER_JS = r'''
   }
   function graphKey(graph,node){return JSON.stringify([graph,node]);}
   function graphMessage(message){el('graph-status').textContent=message;}
+  function graphCoverage(node){return typeof node.depth==='number'&&Number.isFinite(node.depth)&&node.depth>=0?node.depth:null;}
+  function graphSelectionStatus(){
+    el('graph-selection-count').textContent=graphPicked.size+' nodes selected';
+    ['graph-export-tsv','graph-export-fasta'].forEach(function(id){el(id).disabled=!graphPicked.size||graphExportBusy;});
+    graphNodes.forEach(function(n){
+      if(!n.element)return;
+      var picked=graphPicked.has(n.key);
+      n.element.setAttribute('aria-pressed',String(picked));
+      n.element.setAttribute('data-selected',String(picked));
+      n.selectionRing.setAttribute('visibility',picked?'visible':'hidden');
+    });
+  }
+  function graphToggle(node){
+    if(graphPicked.has(node.key))graphPicked.delete(node.key);else graphPicked.add(node.key);
+    graphSelectionStatus();
+  }
   function graphIndexData(data){
     if(!data||data.schema!=='metahopper-graphs-1'||!Array.isArray(data.graphs)||!data.contigs||typeof data.contigs!=='object')throw Error('Not a MetaHopper graph catalogue');
     if(data.stage&&DATA.assemblyGraphs&&DATA.assemblyGraphs.stage&&data.stage!==DATA.assemblyGraphs.stage)throw Error('Catalogue bin set does not match this report');
@@ -601,7 +657,7 @@ VIEWER_JS = r'''
   function graphFit(){
     if(!graphNodes.length||!graphSvg)return;
     var w=el('graph-stage').clientWidth||1000,h=540,minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-    graphNodes.forEach(function(n){minX=Math.min(minX,n.x-n.width/2-15);maxX=Math.max(maxX,n.x+n.width/2+15);minY=Math.min(minY,n.y-35);maxY=Math.max(maxY,n.y+45);});
+    graphNodes.forEach(function(n){var half=Math.max(n.width/2,el('graph-labels').value==='yes'?n.id.length*3.5:0);minX=Math.min(minX,n.x-half-15);maxX=Math.max(maxX,n.x+half+15);minY=Math.min(minY,n.y-n.height/2-15);maxY=Math.max(maxY,n.y+n.height/2+35);});
     graphTransform.k=Math.min(2,(w-40)/Math.max(1,maxX-minX),(h-40)/Math.max(1,maxY-minY));
     graphTransform.x=(w-(maxX+minX)*graphTransform.k)/2;graphTransform.y=(h-(maxY+minY)*graphTransform.k)/2;
     graphApplyTransform();
@@ -630,21 +686,28 @@ VIEWER_JS = r'''
     });
     var cx=0,cy=0,rowHeight=0;
     components.forEach(function(layers){
-      var width=Math.max(190,layers.length*190),height=Math.max(100,Math.max.apply(null,layers.map(function(x){return x.length;}))*75+30);
+      var widths=layers.map(function(layer){return Math.max.apply(null,layer.map(function(n){return Math.max(n.width,el('graph-labels').value==='yes'?n.id.length*7:0);}));});
+      var width=widths.reduce(function(total,w){return total+w+70;},0),height=Math.max(100,Math.max.apply(null,layers.map(function(x){return x.length;}))*85+30);
       if(cx&&cx+width>1400){cx=0;cy+=rowHeight+40;rowHeight=0;}
-      layers.forEach(function(layer,level){layer.forEach(function(n,i){n.x=cx+90+level*190;n.y=cy+40+(i+.5)*height/layer.length;});});
+      var left=cx;
+      layers.forEach(function(layer,level){layer.forEach(function(n,i){n.x=left+widths[level]/2;n.y=cy+40+(i+.5)*height/layer.length;});left+=widths[level]+70;});
       cx+=width+40;rowHeight=Math.max(rowHeight,height);
     });
   }
-  function graphDetails(node){
-    var methods=[];
-    node.owners.forEach(function(cid){(graphData.contigs[cid]||[]).forEach(function(m){if(m.graph===node.graph)methods.push(m.method);});});
-    el('graph-detail').textContent='Source: '+node.graph+'\nSegment: '+node.id+'; '+node.length.toLocaleString()+' bp'+(node.depth!==null&&node.depth!==undefined?'; graph depth '+node.depth.toFixed(2)+'x':'')+
-      (node.read_count!==undefined?'; read count '+node.read_count:'')+(node.kmer_count!==undefined?'; k-mer count '+node.kmer_count:'')+
-      '\nSelected contigs: '+(node.owners.join(', ')||'Neighbour only')+'\nMapping: '+Array.from(new Set(methods)).join(', ');
+  function graphHideTooltip(){el('graph-tooltip').style.display='none';}
+  function graphHover(node,event){
+    var popup=el('graph-tooltip'),coverage=graphCoverage(node);
+    popup.textContent=node.id+'\nLength: '+node.length.toLocaleString()+' bp\nCoverage: '+(coverage===null?'not available':coverage.toFixed(2)+'× ('+(node.depth_source==='mapped_contig'?'mapped contig':'GFA depth')+')')+
+      (node.read_count!==undefined?'\nRead count: '+node.read_count:'')+(node.kmer_count!==undefined?'\nK-mer count: '+node.kmer_count:'')+
+      '\nSource: '+node.graph+'\nReport contigs: '+(node.reportContigs.join(', ')||'context node');
+    popup.style.display='block';
+    popup.style.left=Math.max(4,Math.min(event.clientX+14,(window.innerWidth||1200)-(popup.offsetWidth||320)-8))+'px';
+    popup.style.top=Math.max(4,Math.min(event.clientY+12,(window.innerHeight||800)-(popup.offsetHeight||170)-8))+'px';
   }
   function renderGraph(){
-    el('graph-stage').innerHTML='';el('graph-detail').textContent='';el('graph-download').disabled=true;graphSvg=null;graphNodes=[];graphEdges=[];
+    var priorPicked=new Set(graphPicked);
+    graphHideTooltip();graphPicked.clear();el('graph-export-status').textContent='';
+    el('graph-stage').innerHTML='';el('graph-download').disabled=true;graphSvg=null;graphNodes=[];graphEdges=[];graphSelectionStatus();
     if(el('graph-sources'))el('graph-sources').innerHTML='';
     try{graphIndexData(graphData);}catch(error){graphMessage(error.message);return;}
     var seeds=new Set(),owners=new Map(),missing=[];
@@ -686,9 +749,19 @@ VIEWER_JS = r'''
     graphNodeMap=new Map();graphAdj=new Map();
     chosen.forEach(function(key){
       var parts=JSON.parse(key),original=graphIndex.get(parts[0]).nodes.get(parts[1]);
-      var node=Object.assign({},original,{key:key,graph:parts[0],owners:owners.get(key)||[],width:Math.max(42,Math.min(135,25+19*Math.log10(Math.max(10,original.length))))});
+      var node=Object.assign({},original,{key:key,graph:parts[0],owners:owners.get(key)||[]});
       graphNodes.push(node);graphNodeMap.set(key,node);graphAdj.set(key,[]);
+      if(priorPicked.has(key))graphPicked.add(key);
     });
+    var maxLength=Math.max.apply(null,graphNodes.map(function(n){return n.length;}))||1;
+    var maxCoverage=Math.max.apply(null,graphNodes.map(function(n){return graphCoverage(n)||0;}))||1;
+    graphNodes.forEach(function(n){n.width=n.length>0?360*n.length/maxLength:1;n.height=6+24*Math.sqrt((graphCoverage(n)||0)/maxCoverage);});
+    graphNodes.forEach(function(n){n.reportContigs=[];});
+    Object.keys(graphData.contigs).forEach(function(cid){graphData.contigs[cid].forEach(function(m){m.steps.forEach(function(step){
+      var n=graphNodeMap.get(graphKey(m.graph,step[0]));if(n&&n.reportContigs.indexOf(cid)<0)n.reportContigs.push(cid);
+    });});});
+    var sequenceSource=el('graph-sequence-source');sequenceSource.innerHTML='';
+    Array.from(activeSources).forEach(function(source){var option=document.createElement('option');option.value=source;option.textContent=source;sequenceSource.appendChild(option);});
     graphEdges=edgePool.filter(function(edge){return chosen.has(edge.a)&&chosen.has(edge.b);});
     graphEdges.forEach(function(edge){graphAdj.get(edge.a).push(edge.b);graphAdj.get(edge.b).push(edge.a);});
     graphLayout();
@@ -698,40 +771,58 @@ VIEWER_JS = r'''
     pattern.appendChild(svgElement('rect',{width:8,height:8,fill:'#e2e8f0'}));pattern.appendChild(svgElement('path',{d:'M0 8L8 0',stroke:'#334155','stroke-width':2}));defs.appendChild(pattern);graphSvg.appendChild(defs);
     graphGroup=svgElement('g');graphSvg.appendChild(graphGroup);
     graphEdges.forEach(function(edge){
-      var path=svgElement('path',{fill:'none',stroke:edge.kind==='J'?'#b45309':'#94a3b8','stroke-width':1.7,'stroke-dasharray':edge.kind==='J'?'6 4':''});
-      path.appendChild(svgElement('title',{},edge.source+edge.source_orient+' -> '+edge.target+edge.target_orient+'; '+edge.kind+' '+edge.overlap+'; '+edge.graph));
+      var a=graphCoverage(graphNodeMap.get(edge.a)),b=graphCoverage(graphNodeMap.get(edge.b));
+      var thickness=1+(a===null||b===null?0:5*Math.sqrt(Math.min(a,b)/maxCoverage));
+      var path=svgElement('path',{fill:'none',stroke:edge.kind==='J'?'#b45309':'#94a3b8','stroke-width':thickness,'stroke-dasharray':edge.kind==='J'?'6 4':''});
+      path.appendChild(svgElement('title',{},edge.source+edge.source_orient+' -> '+edge.target+edge.target_orient+'; '+edge.kind+' '+edge.overlap+'; width uses endpoint coverage, not link support; '+edge.graph));
       edge.element=path;graphGroup.appendChild(path);
     });
     graphNodes.forEach(function(node){
-      var group=svgElement('g',{'class':'graph-node','data-segment':node.id,'data-source':node.graph});
+      var group=svgElement('g',{'class':'graph-node','data-segment':node.id,'data-source':node.graph,role:'button',tabindex:0,'aria-label':'Select '+node.id+'; '+node.length+' bp'});
       var colours=Array.from(new Set(node.owners.map(function(cid){return IDX[cid]===undefined?'#64748b':pointColour(IDX[cid]);})));
       var fill=colours.length>1?'url(#graph-shared)':colours[0]||'#d1d9e0';
-      group.appendChild(svgElement('rect',{x:-node.width/2,y:-12,width:node.width,height:24,rx:5,fill:fill,stroke:node.owners.length?'#16222b':'#94a3b8','stroke-width':node.owners.length?2:1}));
-      group.appendChild(svgElement('title',{},node.graph+' / '+node.id+'; '+node.length+' bp; '+(node.owners.join(', ')||'neighbour')));
-      if(el('graph-labels').value==='yes')group.appendChild(svgElement('text',{x:0,y:30,'text-anchor':'middle','font-size':11,fill:'#334155'},node.id));
-      group.onpointerdown=function(event){event.stopPropagation();graphDrag={node:node,x:event.clientX,y:event.clientY};graphSvg.setPointerCapture(event.pointerId);graphDetails(node);};
-      group.onclick=function(){graphDetails(node);};node.element=group;graphGroup.appendChild(group);
+      group.appendChild(svgElement('rect',{x:-node.width/2,y:-node.height/2,width:node.width,height:node.height,rx:Math.min(4,node.width/2),fill:fill,stroke:node.owners.length?'#16222b':'#94a3b8','stroke-width':1}));
+      // A larger invisible target keeps short, correctly scaled segments usable.
+      var hitWidth=Math.max(12,node.width);
+      group.appendChild(svgElement('rect',{x:-hitWidth/2,y:-Math.max(12,node.height/2),width:hitWidth,height:Math.max(24,node.height),fill:'transparent'}));
+      node.selectionRing=svgElement('rect',{x:-hitWidth/2-3,y:-node.height/2-4,width:hitWidth+6,height:node.height+8,rx:5,fill:'none',stroke:'#E8873A','stroke-width':3,'vector-effect':'non-scaling-stroke',visibility:'hidden'});
+      group.appendChild(node.selectionRing);
+      if(el('graph-labels').value==='yes')group.appendChild(svgElement('text',{x:0,y:node.height/2+18,'text-anchor':'middle','font-size':11,fill:'#334155'},node.id));
+      group.onpointerenter=group.onpointermove=function(event){if(!graphDrag)graphHover(node,event);};
+      group.onpointerleave=graphHideTooltip;
+      group.onfocus=function(){var box=group.getBoundingClientRect();graphHover(node,{clientX:box.left,clientY:box.top});};group.onblur=graphHideTooltip;
+      group.onkeydown=function(event){if(event.key===' '||event.key==='Enter'){event.preventDefault();graphToggle(node);}};
+      group.onpointerdown=function(event){if(event.button!==undefined&&event.button!==0)return;event.stopPropagation();graphHideTooltip();graphDrag={node:node,x:event.clientX,y:event.clientY,moved:0};graphSvg.setPointerCapture(event.pointerId);};
+      group.onclick=function(event){if(!event.detail)graphToggle(node);};node.element=group;graphGroup.appendChild(group);
     });
-    graphSvg.onpointerdown=function(event){graphDrag={x:event.clientX,y:event.clientY};graphSvg.setPointerCapture(event.pointerId);};
+    graphSvg.onpointerdown=function(event){if(event.button!==undefined&&event.button!==0)return;graphHideTooltip();graphDrag={x:event.clientX,y:event.clientY,moved:0};graphSvg.setPointerCapture(event.pointerId);};
     graphSvg.onpointermove=function(event){
       if(!graphDrag)return;var dx=event.clientX-graphDrag.x,dy=event.clientY-graphDrag.y;graphDrag.x=event.clientX;graphDrag.y=event.clientY;
+      graphDrag.moved+=Math.abs(dx)+Math.abs(dy);
       if(graphDrag.node){graphDrag.node.x+=dx/graphTransform.k;graphDrag.node.y+=dy/graphTransform.k;graphUpdatePositions();}
       else{graphTransform.x+=dx;graphTransform.y+=dy;graphApplyTransform();}
     };
-    graphSvg.onpointerup=graphSvg.onpointercancel=function(){graphDrag=null;};
+    graphSvg.onpointerup=function(event){
+      if(graphDrag&&graphDrag.node){
+        // Pointer capture retargets the click to the SVG, so select on release.
+        if(graphDrag.moved<=4)graphToggle(graphDrag.node);
+      }
+      graphDrag=null;
+    };
+    graphSvg.onpointercancel=graphSvg.onlostpointercapture=function(){graphDrag=null;};
     graphSvg.addEventListener('wheel',function(event){
-      event.preventDefault();var rect=graphSvg.getBoundingClientRect(),x=event.clientX-rect.left,y=event.clientY-rect.top,old=graphTransform.k;
+      event.preventDefault();graphHideTooltip();var rect=graphSvg.getBoundingClientRect(),x=(event.clientX-rect.left)*width/rect.width,y=(event.clientY-rect.top)*540/rect.height,old=graphTransform.k;
       graphTransform.k=Math.max(.02,Math.min(20,old*Math.exp(-event.deltaY*.0015)));
       graphTransform.x=x-(x-graphTransform.x)*graphTransform.k/old;graphTransform.y=y-(y-graphTransform.y)*graphTransform.k/old;graphApplyTransform();
     },{passive:false});
-    el('graph-stage').appendChild(graphSvg);graphUpdatePositions();graphFit();el('graph-download').disabled=false;
+    el('graph-stage').appendChild(graphSvg);graphUpdatePositions();graphFit();graphSelectionStatus();el('graph-download').disabled=false;
     var mapped=graphSelection.length-missing.length,sources=new Set(graphNodes.map(function(n){return n.graph;}));
     graphMessage(mapped+' / '+graphSelection.length+' selected contigs mapped; '+sources.size+' source graph(s); '+graphNodes.length+' segments; '+graphEdges.length+' links.'+
       (omitted.size?' Neighbourhood truncated at '+limit+' nodes.':'')+(!graphEdges.length?' No links connect the displayed segments in the source GFA.':'')+warn);
   }
   var cloudGraphLoaded=false,cloudGraphPending=null;
   el('graph-open').onclick=async function(){
-    graphSelection=Array.from(selected);el('graph-dialog').showModal();
+    graphPicked.clear();graphSelection=Array.from(selected);el('graph-dialog').showModal();
     if(!cloudGraphLoaded&&hasCloudAsset('assembly_graphs.'+(graphData.stage||'final')+'.json')){
       graphMessage('Loading this sample’s assembly graphs from S3…');
       try{
@@ -742,16 +833,104 @@ VIEWER_JS = r'''
     }
     renderGraph();
   };
-  el('graph-close').onclick=function(){el('graph-dialog').close();};
+  el('graph-close').onclick=function(){graphHideTooltip();el('graph-dialog').close();};
+  el('graph-dialog').addEventListener('close',graphHideTooltip);
   ['graph-hops','graph-limit','graph-labels'].forEach(function(id){el(id).onchange=renderGraph;});
   el('graph-fit').onclick=graphFit;
   el('graph-download').onclick=function(){
     if(!graphSvg)return;var svg=new XMLSerializer().serializeToString(graphSvg);download(new Blob([svg],{type:'image/svg+xml'}),'selected_assembly_graph.svg');
   };
+  el('graph-select-all').onclick=function(){graphNodes.forEach(function(n){graphPicked.add(n.key);});graphSelectionStatus();};
+  el('graph-select-none').onclick=function(){graphPicked.clear();graphSelectionStatus();};
+  el('graph-sequence-file').onchange=function(){
+    var file=this.files&&this.files[0],source=el('graph-sequence-source').value;
+    if(file&&source){graphLocalFiles.set(source,file);el('graph-export-status').textContent='Using '+file.name+' for '+source;}
+  };
+  function graphPickedNodes(){return graphNodes.filter(function(n){return graphPicked.has(n.key);});}
+  el('graph-export-tsv').onclick=function(){
+    var rows=[['source_graph','segment','length_bp','coverage','coverage_source','report_contigs']];
+    graphPickedNodes().forEach(function(n){rows.push([n.graph,n.id,n.length,graphCoverage(n)===null?'':graphCoverage(n),graphCoverage(n)===null?'':n.depth_source||'GFA_depth',n.reportContigs.join('|')]);});
+    download(new Blob([rows.map(function(row){return row.map(function(value){return String(value).replace(/[\t\r\n]/g,' ');}).join('\t');}).join('\n')+'\n'],{type:'text/tab-separated-values'}),'selected_graph_nodes.tsv');
+  };
+  async function graphReadSequences(file,wanted){
+    var stream=file.stream();
+    if(/\.gz$/i.test(file.name||'')){
+      if(typeof DecompressionStream==='undefined')throw Error('Decompress the local GFA before loading it in this browser.');
+      stream=stream.pipeThrough(new DecompressionStream('gzip'));
+    }
+    var reader=stream.getReader(),decoder=new TextDecoder(),tail='',seqs=new Map(),seen=new Set();
+    function line(text){
+      if(text.slice(0,2)!=='S\t')return;
+      var fields=text.replace(/\r$/,'').split('\t'),id=fields[1];
+      if(!wanted.has(id))return;
+      if(seen.has(id))throw Error('Duplicate segment '+id+' in '+file.name);seen.add(id);
+      var seq=(fields[2]||'').toUpperCase();
+      if(seq==='*')return;
+      if(!seq||!/^[ACGTRYSWKMBDHVN]+$/.test(seq)||seq.length!==wanted.get(id).length)throw Error('Source sequence does not match segment '+id);
+      seqs.set(id,seq);
+    }
+    try{
+      while(true){
+        var chunk=await reader.read();
+        tail+=decoder.decode(chunk.value||new Uint8Array(),{stream:!chunk.done});
+        var lines=tail.split('\n');tail=lines.pop();lines.forEach(line);
+        if(chunk.done){if(tail)line(tail);break;}
+      }
+    }finally{await reader.cancel();reader.releaseLock();}
+    return seqs;
+  }
+  el('graph-export-fasta').onclick=async function(){
+    var nodes=graphPickedNodes();if(!nodes.length||graphExportBusy)return;
+    graphExportBusy=true;graphSelectionStatus();el('graph-export-status').textContent='Reading selected segment sequences…';
+    var sequences=new Map(),groups=new Map(),exportData=graphData,exportNodes=new Map(nodes.map(function(n){return [n.key,n];}));
+    nodes.forEach(function(n){if(!groups.has(n.graph))groups.set(n.graph,new Map());groups.get(n.graph).set(n.id,n);});
+    try{
+      for(var entry of groups){
+        var source=entry[0],wanted=entry[1],file=graphLocalFiles.get(source);
+        if(!file){
+          var logical=[source,'_compressed/'+source+'.gz',source+'.gz'].find(function(path){return hasCloudAsset(path)&&!assets.files[path].downloadOnly;});
+          if(logical)file=new File([await cloudAsset(logical)],logical);
+        }
+        if(file){var found=await graphReadSequences(file,wanted);found.forEach(function(seq,id){sequences.set(graphKey(source,id),seq);});}
+      }
+      // Single-segment report contigs can supply exact source sequences, including
+      // their recorded strand. Multi-segment paths cannot be exported this way.
+      var aliases=new Map(),wantedContigs=new Set();
+      Object.keys(exportData.contigs).forEach(function(cid){exportData.contigs[cid].forEach(function(m){
+        if(m.steps.length!==1)return;
+        var key=graphKey(m.graph,m.steps[0][0]),node=exportNodes.get(key);
+        if(node&&!sequences.has(key)&&exportData.lengths&&exportData.lengths[cid]===node.length){
+          if(!aliases.has(cid))aliases.set(cid,[]);aliases.get(cid).push([key,m.steps[0][1]]);wantedContigs.add(cid);
+        }
+      });});
+      if(wantedContigs.size){
+        var files=Array.prototype.slice.call(el('fa').files||[]);
+        if(!files.length&&hasCloudAsset(cloudFasta)&&!assets.files[cloudFasta].downloadOnly)files=[new File([await cloudAsset(cloudFasta)],'report.fasta')];
+        for(var fastaFile of files){
+          if(/\.gz$/i.test(fastaFile.name))continue;
+          await new Promise(function(resolve,reject){readFastaSubset(fastaFile,wantedContigs,function(cid,seq){
+            aliases.get(cid).forEach(function(alias){
+              var n=exportNodes.get(alias[0]);if(seq.length!==n.length)return;
+              if(alias[1]==='-'){
+                var complements={A:'T',T:'A',C:'G',G:'C',R:'Y',Y:'R',S:'S',W:'W',K:'M',M:'K',B:'V',V:'B',D:'H',H:'D',N:'N'};
+                sequences.set(alias[0],seq.toUpperCase().split('').reverse().map(function(c){return complements[c]||c;}).join(''));
+              }else sequences.set(alias[0],seq.toUpperCase());
+            });
+          },resolve,reject);});
+        }
+      }
+      var missing=nodes.filter(function(n){return !sequences.has(n.key);});
+      if(missing.length)throw Error(missing.length+' selected segment sequence(s) unavailable. Load the matching source GFA above (S records must contain sequences). No partial FASTA was exported.');
+      var text=nodes.map(function(n,i){return '>node_'+(i+1)+' segment='+encodeURIComponent(n.id)+' source='+encodeURIComponent(n.graph)+' length='+n.length+' coverage='+(graphCoverage(n)===null?'NA':graphCoverage(n))+'\n'+wrap(sequences.get(n.key))+'\n';}).join('');
+      download(new Blob([text],{type:'text/plain'}),'selected_graph_nodes.fasta');
+      el('graph-export-status').textContent='Exported '+nodes.length+' selected nodes in source-segment orientation.';
+    }catch(error){el('graph-export-status').textContent='FASTA export failed: '+(error.message||error);}
+    finally{graphExportBusy=false;graphSelectionStatus();}
+  };
   el('graph-file').onchange=async function(){
     var file=this.files&&this.files[0];if(!file)return;
     if(file.size>100*1024*1024){graphMessage('Catalogue exceeds the 100 MB local-load limit. Build a smaller source catalogue.');return;}
-    try{var data=JSON.parse(await file.text());graphIndexData(data);graphData=data;renderGraph();}catch(error){graphMessage('Graph catalogue could not be loaded: '+error.message);}
+    try{var data=JSON.parse(await file.text());graphIndexData(data);graphData=data;graphPicked.clear();renderGraph();}catch(error){graphMessage('Graph catalogue could not be loaded: '+error.message);}
   };
 '''
 

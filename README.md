@@ -32,7 +32,10 @@ python metahopper.py \
   -c config.json -o sample_metahopper -t 24 --memory 128
 ```
 
-Supply `--assembly assembly.fasta` to skip MEGAHIT. Reads are still required by the
+Supply `--assembly assembly.fasta` to skip MEGAHIT. Add
+`--assembly-graph assembly.gfa` (or `.gfa.gz`) to retain its matching source graph
+for the interactive report. A graph requires its matching `--assembly` FASTA.
+Reads are still required by the
 main workflow. `--skip-reassembly` skips Unicycler but still produces `final/`.
 `--skip-phyloflash`, `--prefilter none`, and `--inspect off` disable the corresponding
 optional stages. `--checkm` enables final-bin quality assessment.
@@ -209,10 +212,44 @@ in **Colour by** to view those assignments.
 
 Lasso contigs in BinaRena and click **View assembly graph**. The dialog displays
 selected segments and zero, one or two links of neighbouring context. It supports
-pan, zoom, node dragging, segment details and SVG export. Grey nodes are context;
+pan, zoom, node dragging, hover details and SVG export. Grey nodes are context;
 hatched nodes belong to selected contigs with conflicting colors. Links retain
 GFA orientation, and jump records are dashed. Layout positions do not represent
 genomic distances.
+
+Node lengths are linearly proportional to segment bp within the displayed view.
+Node thickness uses square-root-scaled coverage (GFA `dp`/`DP`, otherwise the
+mapped read depth of an equally long, single-segment report contig). Zero is a
+valid measurement; missing coverage is explicitly labeled and uses minimum
+thickness. Whole-path coverage is never assigned to individual segments, and
+`KC`/`RC` counts are not presented as depth. Connector width uses the lower of
+its endpoint coverages as a visual cue, **not measured link support**. Hover or
+keyboard focus shows length, coverage and its source next to the node; the
+former click-to-detail panel below the plot has been removed.
+
+Click nodes to toggle export selection; selected nodes have an orange outline
+and a count in the toolbar. Dragging moves a node without selecting it. **Select
+all nodes** and **Clear node selection** act on the displayed graph. Export
+selected nodes as TSV (graph, segment, bp, coverage, coverage source and report
+contig IDs) or FASTA. FASTA contains exactly the selected source segments, in
+source orientation; it does not silently expand them to whole report contigs.
+Headers retain the source graph and segment ID so numeric IDs shared by separate
+graphs stay distinct.
+
+FASTA export reads the sample's published GFA, including gzip, or a local GFA
+associated with the source dropdown. An equally long report contig mapped to
+exactly one segment can also supply its sequence, with reverse-complement
+handling. Multi-segment paths and neighbour-only segments require source
+sequences. For large graphs published as download-only assets, download the
+source and choose it under **Local source graph for FASTA export**; it is read
+locally in a stream. Missing sequences (`S ... *`), invalid lengths or unavailable
+source files produce an explicit error and no incomplete FASTA download.
+
+In BinaRena, click the magnifying-glass **Zoom** button to enable scroll zoom at
+the cursor and drag to pan. Click it again to lasso at the current zoom level.
+**Fit plot** resets the viewport without clearing selected contigs or manual
+assignments. Axis, scale and filter changes fit their new data; colour changes
+preserve the viewport. Normal scrolling is preserved while zoom mode is off.
 
 ### Graph sources and mappings
 
@@ -233,7 +270,7 @@ candidate is not used as the graph of the original final sequence. For supplied
 assemblies, new runs can retain a matching graph with:
 
 ```bash
-python metahopper.py --assembly assembly.fasta --assembly-graph assembly.gfa \
+python MetaHopper.py --assembly assembly.fasta --assembly-graph assembly.gfa \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz -c config.json -o sample_run
 ```
 
@@ -429,6 +466,8 @@ node test_bin_figures.cjs
 node test_pathway_browser.cjs
 node test_report_controls.cjs
 python -m unittest test_run_info
+python -m unittest test_graph_coverage
+node test_graph_interactions.cjs
 ```
 
 The Python suite exercises graph parsing, provenance, exact/reverse-complement

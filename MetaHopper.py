@@ -1221,7 +1221,7 @@ def parse_args(argv=None):
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
-    p.add_argument('--assembly-graph', help='Optional GFA1 matching the preliminary assembly; retained for report graphs')
+    p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
     p.add_argument('--resume', metavar='RUN_DIR', help='Continue a run; finished stages are reused')
     p.add_argument('--force-overwrite', action='store_true',
                    help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
@@ -1304,6 +1304,8 @@ def parse_args(argv=None):
             args = argparse.Namespace(**prev)
         elif not (args.read1 and args.out and args.config):
             p.error('-1, -o and -c are required unless using --resume RUN_DIR')
+        if args.assembly_graph and not args.assembly:
+            p.error('--assembly-graph requires --assembly with its matching FASTA')
         return args
     except (ValueError, RuntimeError, OSError, ImportError) as e:
         p.exit(1, 'ERROR: ' + str(e) + '\n')

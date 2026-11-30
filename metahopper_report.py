@@ -600,7 +600,11 @@ dialog.graph-dialog::backdrop{background:rgba(15,23,42,.45)}
 .graph-stage{height:540px;border:1px solid var(--line);border-radius:8px;background:#fff;overflow:hidden;margin:12px 0;touch-action:none}
 .graph-stage svg{width:100%;height:100%;display:block;cursor:grab}
 .graph-stage svg:active{cursor:grabbing}.graph-detail{white-space:pre-wrap;overflow-wrap:anywhere}
-.graph-stage .graph-node{cursor:move}
+.graph-stage .graph-node{cursor:pointer}
+.graph-stage .graph-node:focus{outline:none}
+.graph-stage .graph-node:focus rect:first-child{stroke:#E8873A;stroke-width:3}
+.graph-tooltip{white-space:pre-wrap;overflow-wrap:anywhere}
+#scatter-zoom[aria-pressed="true"]{background:var(--acc);color:#fff}
 __DOWNLOAD_LAYOUT_CSS__
 __THEME_CSS__
 __CONTROL_CSS__
@@ -823,8 +827,12 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     return (inc.length || exc.length) ? {inc: inc, exc: exc} : null;
   }
   var TX = null, TY = null, nHiddenByScale = 0;
+  var zoomMode=false,zoomBounds=null,zoomLevel=1,scatterPan=null;
+
+  function resetScatterZoom(){zoomBounds=null;zoomLevel=1;scatterPan=null;}
 
   function rebuild(){
+    resetScatterZoom();
     var xs = num(el('x').value), ys = num(el('y').value);
     var xsc = scaleOf('xs'), ysc = scaleOf('ys');
     var bf = el('bf').value, bc = catOf('bin');
@@ -875,7 +883,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
     var xsc = scaleOf('xs'), ysc = scaleOf('ys');
-    ex = extent(TX, view); ey = extent(TY, view);
+    ex = zoomBounds?zoomBounds.x:extent(TX, view); ey = zoomBounds?zoomBounds.y:extent(TY, view);
     var pw = w - M.l - M.r, ph = h - M.t - M.b;
     sx = function(v){ return M.l + (v - ex[0]) / (ex[1] - ex[0]) * pw; };
     sy = function(v){ return M.t + ph - (v - ey[0]) / (ey[1] - ey[0]) * ph; };
@@ -901,6 +909,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     ctx.save(); ctx.translate(17, M.t + ph / 2); ctx.rotate(-Math.PI / 2);
     ctx.fillText(ylab, 0, 0); ctx.restore();
     // points
+    ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,pw,ph);ctx.clip();
     var cat = catOf(el('c').value), lens = num('length');
     var maxL = 1;
     for (var k = 0; k < view.length; k++){
@@ -918,6 +927,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
       }
     }
     ctx.globalAlpha = 1;
+    ctx.restore();
     if (lasso && lasso.length > 1){
       ctx.beginPath(); ctx.moveTo(lasso[0][0], lasso[0][1]);
       for (var k = 1; k < lasso.length; k++) ctx.lineTo(lasso[k][0], lasso[k][1]);
@@ -1014,14 +1024,25 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
   }
   function beginLasso(e){
     if(e.button!==undefined&&e.button!==0)return;
+    if(zoomMode){
+      var p=pos(e);scatterPan={x:p[0],y:p[1]};tip.style.display='none';
+      if(e.pointerId!==undefined&&cv.setPointerCapture)cv.setPointerCapture(e.pointerId);return;
+    }
     drag = true; lasso = [pos(e)];tip.style.display='none';
     if(e.pointerId!==undefined&&cv.setPointerCapture)cv.setPointerCapture(e.pointerId);
   }
   function movePointer(e){
+    if(scatterPan){
+      var p=pos(e),dx=(p[0]-scatterPan.x)/(plotWidth-M.l-M.r)*(ex[1]-ex[0]),dy=(p[1]-scatterPan.y)/(plotHeight-M.t-M.b)*(ey[1]-ey[0]);
+      zoomBounds={x:[ex[0]-dx,ex[1]-dx],y:[ey[0]+dy,ey[1]+dy]};scatterPan={x:p[0],y:p[1]};draw();return;
+    }
     if (drag){ lasso.push(pos(e)); draw(); return; }
     var p = pos(e), best = -1, bd = 81;
+    if(p[0]<M.l||p[0]>plotWidth-M.r||p[1]<M.t||p[1]>plotHeight-M.b){tip.style.display='none';return;}
     for (var k = 0; k < view.length; k++){
-      var i = view[k], dx = sx(TX[i]) - p[0], dy = sy(TY[i]) - p[1], d = dx * dx + dy * dy;
+      var i = view[k],px=sx(TX[i]),py=sy(TY[i]);
+      if(px<M.l||px>plotWidth-M.r||py<M.t||py>plotHeight-M.b)continue;
+      var dx = px - p[0], dy = py - p[1], d = dx * dx + dy * dy;
       if (d < bd){ bd = d; best = i; }
     }
     if (best < 0){ tip.style.display = 'none'; return; }
@@ -1040,19 +1061,40 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     tip.style.top = Math.max(4,Math.min(e.clientY+12,(window.innerHeight||800)-height-8))+'px';
   }
   function finishLasso(e){
+    if(scatterPan){scatterPan=null;return;}
     if (!drag) return;
     drag = false;
     if (lasso && lasso.length > 2){
       if (!e.shiftKey) selected.clear();
       for (var k = 0; k < view.length; k++){
         var i = view[k];
-        if (inPoly(sx(TX[i]), sy(TY[i]), lasso)) selected.add(S.ids[i]);
+        var px=sx(TX[i]),py=sy(TY[i]);
+        if (px>=M.l&&px<=plotWidth-M.r&&py>=M.t&&py<=plotHeight-M.b&&inPoly(px,py,lasso)) selected.add(S.ids[i]);
       }
     }
     lasso = null; draw();
     if(e.pointerId!==undefined&&cv.hasPointerCapture&&cv.hasPointerCapture(e.pointerId))cv.releasePointerCapture(e.pointerId);
   }
-  function cancelLasso(){drag=false;lasso=null;tip.style.display='none';}
+  function cancelLasso(){drag=false;lasso=null;scatterPan=null;tip.style.display='none';}
+  el('scatter-zoom').onclick=function(){
+    cancelLasso();zoomMode=!zoomMode;this.setAttribute('aria-pressed',String(zoomMode));
+    cv.style.cursor=zoomMode?'grab':'crosshair';
+    el('scatter-mode').textContent=zoomMode?'Zoom mode: scroll to zoom at the cursor; drag to pan.':'Selection mode: draw a lasso; Shift adds to the selection.';
+  };
+  el('scatter-fit').onclick=function(){resetScatterZoom();draw();};
+  cv.addEventListener('wheel',function(event){
+    if(!zoomMode||!view.length)return;
+    var p=pos(event),pw=plotWidth-M.l-M.r,ph=plotHeight-M.t-M.b;
+    if(p[0]<M.l||p[0]>plotWidth-M.r||p[1]<M.t||p[1]>plotHeight-M.b)return;
+    event.preventDefault();cancelLasso();
+    var delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?plotHeight:1);
+    var next=Math.max(1,Math.min(100,zoomLevel*Math.exp(-delta*.002))),factor=zoomLevel/next;
+    if(next===zoomLevel)return;
+    var fx=(p[0]-M.l)/pw,fy=1-(p[1]-M.t)/ph;
+    var ax=ex[0]+fx*(ex[1]-ex[0]),ay=ey[0]+fy*(ey[1]-ey[0]);
+    var dx=(ex[1]-ex[0])*factor,dy=(ey[1]-ey[0])*factor;
+    zoomBounds={x:[ax-fx*dx,ax+(1-fx)*dx],y:[ay-fy*dy,ay+(1-fy)*dy]};zoomLevel=next;draw();
+  },{passive:false});
   var usePointers='PointerEvent' in window;
   cv.addEventListener(usePointers?'pointerdown':'mousedown',beginLasso);
   cv.addEventListener(usePointers?'pointermove':'mousemove',movePointer);
@@ -1259,7 +1301,8 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     nextFile();
   };
 
-  ['x','y','c','bf','ml','xs','ys'].forEach(function(id){ el(id).onchange = rebuild; });
+  ['x','y','bf','ml','xs','ys'].forEach(function(id){ el(id).onchange = rebuild; });
+  el('c').onchange=draw;
   var qt = null;
   el('q').addEventListener('input', function(){
     clearTimeout(qt); qt = setTimeout(rebuild, 160);   // debounce so typing stays smooth
@@ -1491,6 +1534,11 @@ def render_binarena(scatter):
   </div>
   <div class="plotwrap">
     <div>
+      <div class="row" style="margin-bottom:8px">
+        <button id="scatter-zoom" type="button" aria-pressed="false" title="Toggle scroll zoom and drag to pan"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2"/></svg> Zoom</button>
+        <button id="scatter-fit" type="button">Fit plot</button>
+        <span class="note" id="scatter-mode">Selection mode: draw a lasso; Shift adds to the selection.</span>
+      </div>
       <canvas id="cv" height="520"></canvas>
       <div class="legend" id="lg"></div>
       <p class="note" id="shown"></p>
