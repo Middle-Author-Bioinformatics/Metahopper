@@ -25,7 +25,7 @@ SUMMARY_FIELDS = ['rank', 'bin', 'status', 'reason', 'length_bp', 'num_contigs',
                   'translation_source', 'bacterial_fraction', 'cds', 'sorf', 'hypothetical_proteins',
                   'named_proteins', 'trna', 'rrna', 'elapsed_seconds', 'cached', 'output_directory']
 FEATURE_FIELDS = ['rank', 'bin', 'contig', 'locus_tag', 'type', 'start', 'end', 'strand', 'gene', 'product', 'db_xrefs']
-CODE4 = {'vidania', 'nasuia', 'zinderia', 'spiroplasma'}
+CODE4 = {'nasuia', 'zinderia', 'spiroplasma'}
 MANAGED = {'--db', '-d', '--output', '-o', '--prefix', '-p', '--threads', '-t', '--locus-tag',
            '--translation-table', '--meta', '--complete', '--force', '-f', '--keep-contig-headers', '--compliant'}
 

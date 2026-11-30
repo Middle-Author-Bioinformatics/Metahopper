@@ -367,8 +367,8 @@ requested annotation fails; the main pipeline records annotation warnings.
 Bakta uses metagenome CDS prediction by default (`--meta`), preserves contig
 headers, and does not mark all contigs complete or circular. Use standalone
 `--mode single` or main `--annotation-mode single` for single-genome training.
-The default translation table is 11. Vidania, Nasuia, Zinderia and Spiroplasma
-labels provide code-4 hints. Conflicting code hints require explicit metadata.
+The default translation table is 11, including for Vidania. Nasuia, Zinderia and
+Spiroplasma labels provide code-4 hints. Conflicting code hints require explicit metadata.
 Verify code choices for your genomes; taxon hints do not prove the genetic code.
 
 For per-bin overrides, add `"annotation_metadata": "annotation_metadata.tsv"`
