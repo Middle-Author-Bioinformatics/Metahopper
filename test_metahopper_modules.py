@@ -173,6 +173,19 @@ class AnnotationTests(unittest.TestCase):
         row=self.run_annotation()['bins'][0];self.assertEqual(row['translation_table'],25)
         self.assertEqual(row['translation_source'],'metadata')
 
+    def test_vidania_uses_code11_and_invalidates_a_code4_cached_annotation(self):
+        self.bin.rename(self.bin.with_name('Vidania.fasta'))
+        write(self.classification,'contig\tdomain\tgenus\ncontig_a\tBacteria\tCandidatus_Vidania\n')
+        # Simulate a result produced with the former incorrect automatic hint.
+        self.assertEqual(self.run_annotation(translation_table=4)['bins'][0]['translation_table'],4)
+        row=self.run_annotation()['bins'][0]
+        self.assertEqual(row['translation_table'],11)
+        self.assertFalse(row['cached'])
+        self.assertEqual(row['translation_source'],'default')
+        meta=write(self.root/'annotation_metadata.tsv','bin\ttranslation_table\nVidania\t4\n')
+        self.config['annotation_metadata']=str(meta)
+        self.assertEqual(self.run_annotation()['bins'][0]['translation_table'],4)
+
     def test_per_bin_failure_does_not_erase_success(self):
         assembly(self.bin.parent/'Fail.fasta',{'f':'A'*1100})
         with open(self.classification,'a') as f:f.write('f\tBacteria\tFail\t1100\n')
