@@ -1,6 +1,8 @@
 # Python
 __pycache__/
 *.pyc
+site/
+.venv-docs/
 
 # macOS
 .DS_Store

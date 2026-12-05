@@ -1,0 +1,40 @@
+site_name: MetaHopper 1.223
+site_description: Installation, analysis, results and server operations for MetaHopper
+repo_url: https://github.com/Middle-Author-Bioinformatics/Metahopper
+edit_uri: edit/main/docs/
+theme:
+  name: readthedocs
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+validation:
+  nav:
+    omitted_files: warn
+  links:
+    not_found: warn
+    anchors: warn
+nav:
+  - Home: index.md
+  - Getting started:
+      - Installation: installation.md
+      - Configuration and databases: configuration.md
+      - Running an analysis: usage.md
+  - Results:
+      - Files and interpretation: results.md
+      - Using the report: viewer.md
+      - Assembly graphs and exports: graphs.md
+      - Bakta annotation: annotation.md
+      - PathwayGenie: pathways.md
+      - Comparative gene content: gene-content.md
+  - Operations:
+      - Backend and publication: backend.md
+      - Resume and reuse: resume.md
+      - Troubleshooting: troubleshooting.md
+  - Reference:
+      - Commands and defaults: reference.md
+      - Version history: releases.md
+      - Maintaining the documentation: documentation.md

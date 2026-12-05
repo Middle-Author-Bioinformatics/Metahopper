@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MetaHopper Lean 2.2.3: taxonomy partitions, assembly-graph review and optional Bakta annotation.
+"""MetaHopper 1.223: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
@@ -30,7 +30,7 @@ from core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mappi
 import taxbin as tb  # noqa: E402
 from metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 
-VERSION = '2.2.3'
+VERSION = '1.223'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 
@@ -1218,6 +1218,7 @@ def write_report(out, args):
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0], formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+    p.add_argument('--version', action='version', version=f'MetaHopper {VERSION}')
     p.add_argument('-1', '--read1'); p.add_argument('-2', '--read2')
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')

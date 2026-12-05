@@ -1,0 +1,19 @@
+name: metahopper-lean
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - python=3.10
+  - numpy
+  - scikit-learn
+  - pysam
+  - fastp
+  - prodigal=2.6.3
+  - diamond>=2.1.17
+  - megahit
+  - bwa
+  - minimap2
+  - bowtie2
+  - samtools
+  - hmmer=3.4

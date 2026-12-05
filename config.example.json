@@ -1,7 +1,7 @@
 {
-  "diamond_db": "/home/ark/databases/nr2.dmnd",
-  "taxdump": "/home/ark/databases/taxdump",
-  "phyloflash_db": "/home/ark/databases/phyloflash/138.1",
+  "diamond_db": "/data/databases/nr/nr.dmnd",
+  "taxdump": "/data/databases/taxdump",
+  "phyloflash_db": "/data/databases/phyloflash/138.1",
   "diamond_args": [
     "--evalue",
     "1e-5",
@@ -26,7 +26,7 @@
       "tiara"
     ]
   },
-  "bakta_db": "/path/to/bakta/db",
+  "bakta_db": "/data/databases/bakta/db",
   "bakta_args": [
     "--skip-plot"
   ]
