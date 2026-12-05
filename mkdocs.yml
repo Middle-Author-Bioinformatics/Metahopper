@@ -1,4 +1,4 @@
-site_name: MetaHopper 1.223
+site_name: MetaHopper 1.224
 site_description: Installation, analysis, results and server operations for MetaHopper
 repo_url: https://github.com/Middle-Author-Bioinformatics/Metahopper
 edit_uri: edit/main/docs/
@@ -30,6 +30,7 @@ nav:
       - Bakta annotation: annotation.md
       - PathwayGenie: pathways.md
       - Comparative gene content: gene-content.md
+      - Optional AI summary: ai-summary.md
   - Operations:
       - Backend and publication: backend.md
       - Resume and reuse: resume.md

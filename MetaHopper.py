@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MetaHopper 1.223: taxonomy partitions, assembly-graph review and optional functional annotation.
+"""MetaHopper 1.224: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
@@ -30,7 +30,7 @@ from core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mappi
 import taxbin as tb  # noqa: E402
 from metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 
-VERSION = '1.223'
+VERSION = '1.224'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 
@@ -450,6 +450,11 @@ def validate(args, config):
         preflight_runtime(config, args.threads, args.pathway_jobs)
         if args.pathway_rank not in args.ranks:
             raise ValueError('--pathway-rank must be one of --ranks')
+    if getattr(args, 'ai_summary', False):
+        from metahopper_ai_summary import load_settings, preflight
+        preflight(load_settings(getattr(args, 'ai_summary_config', None), config))
+        if args.ai_summary_rank not in args.ranks:
+            raise ValueError('--ai-summary-rank must be one of --ranks')
     import pysam, sklearn, numpy  # noqa: F401  (fail early if missing)
 
 
@@ -857,6 +862,7 @@ def run_pipeline(args, config, out):
                 ck.done('pathways', [pathways['manifest']])
         else:
             ck.skip('pathways', 'Disabled; use --pathways pathwaygenie')
+        stage_ai_summary(args, config, out, ck, warnings)
         if args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
         else: ck.skip('inspection', 'Disabled by --inspect off')
         if not args.skip_report:
@@ -1196,6 +1202,27 @@ def stage_inspect(args, out, R, reads, ck):
         ck.fail('inspection', str(e))
 
 
+def stage_ai_summary(args, config, out, ck, warnings):
+    """Optional paid inference on saved evidence; never runs from report refresh."""
+    if not getattr(args, 'ai_summary', False):
+        ck.skip('ai_summary', 'Disabled; use --ai-summary with explicit model configuration')
+        return
+    from metahopper_ai_summary import load_settings, summarize_run
+    ck.start('ai_summary', 'Evidence summary and optional model interpretation')
+    try:
+        result = summarize_run(out, load_settings(getattr(args, 'ai_summary_config', None), config),
+                               args.ai_summary_rank, 'final')
+        if result['status'] != 'completed':
+            raise ValueError(result.get('error') or 'AI summary incomplete')
+        ck.done('ai_summary', [Path(result['directory']) / name for name in
+                              ('result.json', 'evidence.json', 'sources.json', 'summary.md', 'summary.html')])
+        note('     AI summary: ' + str(Path(result['directory']) / 'summary.html'))
+    except (OSError, ValueError, TypeError, RuntimeError) as exc:
+        message = 'AI summary did not complete; deterministic evidence may be available. ' + str(exc)
+        warnings.append(message)
+        ck.fail('ai_summary', message)
+
+
 def write_report(out, args):
     """Always refresh report presentation, including on a fully cached run."""
     import importlib.util
@@ -1285,6 +1312,10 @@ def parse_args(argv=None):
     g.add_argument('--pathways', choices=['pathwaygenie'], help='Run HMM pathway annotation before report generation')
     g.add_argument('--pathway-rank', default='genus', help='One rank for HMM pathway annotation (default genus)')
     g.add_argument('--pathway-jobs', type=int, default=3, help='Concurrent bins; shares the --threads worker budget')
+    g = p.add_argument_group('optional AI interpretation')
+    g.add_argument('--ai-summary', action='store_true', help='Call configured model on saved metrics/pathway evidence, after optional analyses')
+    g.add_argument('--ai-summary-config', help='AI JSON settings file; otherwise use config.ai_summary')
+    g.add_argument('--ai-summary-rank', default='genus', help='One rank only, to avoid double-counting nested partitions')
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
@@ -1305,6 +1336,8 @@ def parse_args(argv=None):
             args = argparse.Namespace(**prev)
         elif not (args.read1 and args.out and args.config):
             p.error('-1, -o and -c are required unless using --resume RUN_DIR')
+        if args.ai_summary_config and not args.ai_summary:
+            p.error('--ai-summary-config requires --ai-summary')
         if args.assembly_graph and not args.assembly:
             p.error('--assembly-graph requires --assembly with its matching FASTA')
         return args
