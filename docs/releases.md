@@ -1,9 +1,16 @@
 # Version history
 
-## 1.223 — pre-shipment development line
+## 1.224 — optional AI run summary
+
+Adds a standalone and opt-in pipeline summary with deterministic quality/pathway
+evidence, candidate component partitioning and configurable model protocols.
+See [AI summary](ai-summary.md) for limits, authentication and reuse. No model
+call runs during report regeneration or publication.
+
+## 1.223 — pre-shipment version standardization
 
 This documentation update establishes the requested **1.XXX** version format.
-The previous internal runtime label was **2.2.3**; 1.223 is the new identifier
+The previous internal runtime label was **2.2.3**; 1.223 established the identifier
 for the current development code, not a downgrade of its analysis methods.
 Historical 2.x labels remain in the changelog and old run manifests. No old
 results are relabeled or automatically rerun.
@@ -35,7 +42,7 @@ while sharing a version. Scientific results retain their recorded provenance.
 The [original changelog](https://github.com/Middle-Author-Bioinformatics/Metahopper/blob/main/CHANGES.md)
 preserves the earlier internal 2.x descriptions. Historical statements describe
 those snapshots and may have been superseded. This manual documents the current
-1.223 behavior.
+1.224 behavior.
 
 ## Release practice
 

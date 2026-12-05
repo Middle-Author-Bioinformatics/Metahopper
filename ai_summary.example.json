@@ -1,0 +1,12 @@
+{
+  "provider": "openai_responses",
+  "base_url": "https://api.openai.com/v1",
+  "model": "YOUR_MODEL_ID",
+  "api_key_env": "OPENAI_API_KEY",
+  "max_output_tokens": 3000,
+  "max_input_chars": 180000,
+  "timeout_seconds": 120,
+  "min_completeness": 90,
+  "max_contamination": 5,
+  "send_sample_name": false
+}
