@@ -1,3 +1,14 @@
+# MetaHopper 1.223 (pre-shipment)
+
+- Standardized the current runtime and CLI version at 1.223; earlier internal 2.x labels remain historical. Added `--version`. Existing run manifests are not rewritten.
+- Replaced the long README with current installation, usage and backend entry points and a structured MkDocs manual covering results, graph exports, annotation, pathways, gene-content matrices, reuse and troubleshooting.
+- Added the base Conda environment specification, Read the Docs configuration and strict documentation-build CI. Hosted documentation still requires project import.
+- Documented the existing merged graph interaction improvements, Vidania table-11 default and comparative gene-content exporter, including how to refresh client reports without rerunning scientific stages.
+
+## Historical internal version labels
+
+The entries below retain their original labels and describe their own snapshots.
+
 # MetaHopper Lean 2.2.3
 
 - Report regeneration retries missing MEGAHIT graph exports and reports export errors. Retained contig IDs take precedence; conflicting intermediate identifiers are namespaced instead of failing the complete export.

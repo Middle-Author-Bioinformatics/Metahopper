@@ -1,0 +1,46 @@
+# Version history
+
+## 1.223 — pre-shipment development line
+
+This documentation update establishes the requested **1.XXX** version format.
+The previous internal runtime label was **2.2.3**; 1.223 is the new identifier
+for the current development code, not a downgrade of its analysis methods.
+Historical 2.x labels remain in the changelog and old run manifests. No old
+results are relabeled or automatically rerun.
+
+The current checkout includes:
+
+- Compatible stage reuse and resume, completion/status logs and explicit force
+  controls; standalone postprocessing on saved final bins.
+- A three-tab report with shared rank search, retained-assembly/contiguity figures,
+  reset/back controls, theme support and run-info/log downloads.
+- Source GFA1 retention, MEGAHIT overlap-graph export/recovery, scalable catalogues,
+  length/coverage graph styling, hover details and selected-node TSV/FASTA exports.
+- BinaRena lasso, manual sub-bins, wheel zoom/pan and fit controls.
+- Per-bin Bakta annotation, freshness checks, explicit genetic-code metadata and
+  Vidania's standard-code default of 11.
+- Bundled PathwayGenie with component evidence, target-panel/route distinctions,
+  missing/review-hit reporting and per-bin caching.
+- A separate comparative gene-content matrix exporter with source evidence,
+  editable SVG, TSV/JSON, and optional PDF/PNG.
+- A structured manual, base Conda specification, documentation build checks and
+  Read the Docs configuration.
+
+`python MetaHopper.py --version` reports the active runtime identifier. Record
+`git rev-parse HEAD` as well: development commits between releases can differ
+while sharing a version. Scientific results retain their recorded provenance.
+
+## Historical internal versions
+
+The [original changelog](https://github.com/Middle-Author-Bioinformatics/Metahopper/blob/main/CHANGES.md)
+preserves the earlier internal 2.x descriptions. Historical statements describe
+those snapshots and may have been superseded. This manual documents the current
+1.223 behavior.
+
+## Release practice
+
+Remain on 1.XXX during pre-shipment development; choose a new identifier when
+cutting the next release. Update the runtime constant, CLI description, README,
+MkDocs site name, manual landing page and this history together. Create a tag
+only for a deliberate release. Building or merging documentation does not itself
+publish a software release.
