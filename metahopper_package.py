@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a bounded, self-contained results ZIP without reads or analysis intermediates."""
+"""Create a self-contained results ZIP without reads or analysis intermediates."""
 import argparse
 import hashlib
 from html.parser import HTMLParser
@@ -49,7 +49,7 @@ def digest(path):
     return result.hexdigest()
 
 
-def create_package(root, report=None, output=None, max_bytes=1_000_000_000, log=print, graph_max_nodes=4000000):
+def create_package(root, report=None, output=None, log=print, graph_max_nodes=4000000):
     """All referenced assets or an explicit failure; never silently omit bins/graphs."""
     from metahopper_report import RunLayout
     from metahopper_graph import build_catalog
@@ -57,8 +57,8 @@ def create_package(root, report=None, output=None, max_bytes=1_000_000_000, log=
     root = Path(root).resolve()
     report = Path(report or root / 'metahopper_report.html').resolve()
     output = Path(output or root / 'metahopper_portable.zip').resolve()
-    if report == output or output.suffix.lower() != '.zip' or max_bytes < 1:
-        raise ValueError('Choose a .zip output separate from the HTML and a positive size limit')
+    if report == output or output.suffix.lower() != '.zip':
+        raise ValueError('Choose a .zip output separate from the HTML')
     status = root / 'portable_package.json'
     temporary = None
     try:
@@ -114,7 +114,7 @@ def create_package(root, report=None, output=None, max_bytes=1_000_000_000, log=
         if output in sources.values() or report in sources.values():
             raise ValueError('Output/report path collides with a required asset')
         manifest = dict(schema='metahopper-portable-1', run_name=root.name, stage=stage,
-                        fasta=fasta_logical, files={}, max_bytes=max_bytes,
+                        fasta=fasta_logical, files={},
                         note='Results-only package; full source graphs retained. No raw reads, BAMs, databases or analysis work directory.')
         for logical, path in sources.items():
             manifest['files'][logical] = dict(path=logical, size=path.stat().st_size, sha256=digest(path))
@@ -155,23 +155,19 @@ def create_package(root, report=None, output=None, max_bytes=1_000_000_000, log=
                 with path.open('rb') as source, archive.open(logical, 'w', force_zip64=True) as target:
                     for chunk in iter(lambda: source.read(4 * 1024 * 1024), b''):
                         checksum.update(chunk); target.write(chunk)
-                        if temporary.stat().st_size > max_bytes:
-                            raise ValueError(f'Compressed package exceeds {max_bytes / 1e6:g} MB while writing {logical}; no files were omitted. Raise --portable-max-mb or deliver via the hosted viewer.')
                 after = path.stat()
                 if ((before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)
                         or checksum.hexdigest() != manifest['files'][logical]['sha256']):
                     raise ValueError('An asset changed during packaging: ' + logical)
         size = temporary.stat().st_size
-        if size > max_bytes:
-            raise ValueError(f'Compressed package is {size / 1e6:.1f} MB, exceeding {max_bytes / 1e6:g} MB; no assets were dropped.')
         temporary.replace(output)
         result = dict(status='completed', archive=output.name, bytes=size, files=len(sources) + 4,
-                      sha256=digest(output), source_report_sha256=digest(report), max_bytes=max_bytes, stage=stage)
+                      sha256=digest(output), source_report_sha256=digest(report), stage=stage)
         atomic_json(status, result)
         log(f'Portable report: {output} ({size / 1e6:.1f} MB; {len(sources)} companion files)')
         return result
     except (OSError, ValueError, KeyError, TypeError, zipfile.BadZipFile) as exc:
-        atomic_json(status, dict(status='failed', error=str(exc), max_bytes=max_bytes,
+        atomic_json(status, dict(status='failed', error=str(exc),
                                 note='No new package published. Any existing ZIP is from an earlier successful export.'))
         raise
     finally:
@@ -183,11 +179,10 @@ def main():
     parser.add_argument('-i', '--input', type=Path, required=True)
     parser.add_argument('-o', '--output', type=Path)
     parser.add_argument('--report', type=Path)
-    parser.add_argument('--portable-max-mb', type=float, default=1000)
     parser.add_argument('--graph-max-nodes', type=int, default=4000000)
     args = parser.parse_args()
     try:
-        create_package(args.input, args.report, args.output, int(args.portable_max_mb * 1e6), graph_max_nodes=args.graph_max_nodes)
+        create_package(args.input, args.report, args.output, graph_max_nodes=args.graph_max_nodes)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         parser.exit(1, 'Portable package not created: ' + str(exc) + '\n')
 

@@ -1,5 +1,11 @@
 # Version history
 
+## Unreleased — simpler portable export
+
+Portable ZIP generation has no configured size ceiling or size option. It
+compresses all included results automatically, retaining integrity checks and
+preserving an earlier archive if export fails. See [portable sharing](sharing.md).
+
 ## 1.226 — host read subtraction and documented quality scope
 
 Adds optional `--host FASTA` subtraction after QC, before MEGAHIT, with paired and

@@ -32,7 +32,7 @@ nav:
   - Results:
       - Files and interpretation: results.md
       - Using the report: viewer.md
-      - Portable sharing and package size: sharing.md
+      - Portable sharing: sharing.md
       - Assembly graphs and exports: graphs.md
       - Bakta annotation: annotation.md
       - PathwayGenie: pathways.md

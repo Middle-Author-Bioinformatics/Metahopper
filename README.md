@@ -81,8 +81,7 @@ The report is `RUN/metahopper_report.html`; retained bins are under
 `pipeline_status.json`. See [results](docs/results.md) for the complete layout.
 
 The report also creates `RUN/metahopper_portable.zip` with matching assembly,
-bin FASTAs, graph sources, annotation and logs. The compressed default ceiling is
-1000 MB; oversize exports fail explicitly without dropping required files.
+bin FASTAs, graph sources, annotation and logs.
 Recipients extract the ZIP and open the HTML offline. See [portable sharing](docs/sharing.md).
 
 ```bash

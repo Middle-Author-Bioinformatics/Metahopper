@@ -11,7 +11,7 @@ standard library. External analyses need their configured tools/databases.
 | --- | --- |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
 | `python metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
-| `python metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets; default compressed ceiling 1000 MB |
+| `python metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
 | `python metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
 | `python metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
 | `python metahopper_pathways.py check` | Validate bundled HMM panel and executables |
@@ -131,7 +131,6 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--report-max-points` | `25000` |  |
 | `--skip-report` | `False` |  |
 | `--skip-portable` | `False` | Skip the results-only ZIP |
-| `--portable-max-mb` | `1000` | Maximum measured compressed archive size in decimal MB |
 | `--skip-phyloflash` | `False` |  |
 | `--checkm` | `False` | Run CheckM on final bins (off by default; the batch wrapper enables it) |
 

@@ -1928,7 +1928,6 @@ def parse_args():
     p.add_argument('--graph-max-nodes', type=int, default=4000000, help='Maximum segments per input source graph; large graphs use complete two-link display neighbourhoods')
     p.add_argument('--skip-graphs', action='store_true', help='Omit automatic graph discovery; the viewer can load a catalogue JSON')
     p.add_argument('--skip-portable', action='store_true', help='Generate HTML without the default companion ZIP')
-    p.add_argument('--portable-max-mb', type=float, default=1000, help='Maximum compressed portable ZIP size in decimal MB; refuses larger exports')
     p.add_argument('--pathways-rank', default='genus', help='Rank used by PathwayGenie (default genus)')
     p.add_argument('--pathways-dir', type=Path, help='PathwayGenie output folder inside this sample; relative paths are sample-relative')
     p.add_argument("--no-fasta-stats", action="store_true",
@@ -1970,8 +1969,7 @@ def main():
     if not args.skip_portable:
         from metahopper_package import create_package
         try:
-            create_package(layout.root, out_path, max_bytes=int(args.portable_max_mb * 1e6),
-                           graph_max_nodes=args.graph_max_nodes,
+            create_package(layout.root, out_path, graph_max_nodes=args.graph_max_nodes,
                            log=lambda message: print(message, file=sys.stderr))
         except (OSError, ValueError, TypeError, KeyError) as exc:
             print('Portable package not created: ' + str(exc), file=sys.stderr)

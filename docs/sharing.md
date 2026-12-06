@@ -1,6 +1,6 @@
 # Share a portable report
 
-MetaHopper 1.225 creates **`RUN/metahopper_portable.zip`** alongside the HTML
+MetaHopper creates **`RUN/metahopper_portable.zip`** alongside the HTML
 report. Recipients extract it and open `metahopper_report.html`; they need no
 MetaHopper installation, AWS credentials, account or local web server.
 
@@ -49,7 +49,7 @@ provenance. If those files changed after report generation, regenerate the HTML;
 the exporter refuses to mix old displayed results with new sequences.
 
 The catalogue contains topology/mappings, not DNA. Full source GFAs are retained;
-no graph edges or sequences are silently pruned to meet a size limit. If the run
+no graph edges or sequences are silently pruned. If the run
 never had a usable graph or a source stores `S ... *`, packaging cannot invent it.
 An externally referenced graph must first be retained inside the run and the
 report regenerated; the exporter rejects paths/symlinks outside the run.
@@ -76,25 +76,14 @@ clicked to NCBI's editable search form. They do not automatically start a search
 The live dashboard also needs the matching metahopper-live update for its scoped
 BLAST bridge; the report iframe retains its network isolation.
 
-## Size limit and compression
+## Compression
 
-The default limit is **1000 MB of compressed ZIP bytes** (1 GB decimal), including
-the archive directory. The actual size is measured. An oversized or incomplete
-package fails explicitly; bins/graphs are never silently dropped. The HTML and
-scientific outputs remain available. Check `portable_package.json` before
-sharing; after a failed export an older ZIP may still exist and is labeled as an
-earlier successful deliverable.
+The exporter compresses all included results into one ZIP, with no configured
+size limit. It reports the final archive size and retains every included bin
+FASTA and graph source. Raw reads and analysis intermediates remain excluded.
 
-If a specific delivery needs a different limit, pass `--portable-max-mb 1500`
-to the report generator, packager or pipeline. This changes the export ceiling,
-not analysis results. For a deliberately larger hosted delivery, use the normal
-S3 viewer instead of removing files from a promised complete package.
-
-There is no fixed compression ratio. Source graphs and embedded feature sequences
-can dominate. A 100 Mbp assembly is about 100 MB of uncompressed DNA plus headers.
-Keeping per-bin downloads for six ranks repeats much of that DNA six times;
-ZIP compresses each member independently. The exporter keeps those files because
-working bin downloads are part of the deliverable.
+If packaging fails, check `portable_package.json`; any previous successful ZIP
+remains unchanged. Regenerated HTML and scientific results remain available.
 
 This results-only package is not a resumable analysis backup. Keep the full run
 on the server under your retention policy. Saved settings/logs can contain
