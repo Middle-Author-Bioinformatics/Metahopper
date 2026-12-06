@@ -1,3 +1,9 @@
+# MetaHopper 1.224 (pre-shipment)
+
+- Added an optional AI run-summary module and pipeline flag. Deterministic tables preserve saved bin metrics, CheckM estimates, per-bin pathway state and component unions across a single rank.
+- Added configurable OpenAI Responses, OpenAI-compatible chat and Anthropic HTTP adapters with environment-held credentials, bounded single requests, no automatic retries, evidence-ID validation and content-based reuse. Offline preparation requires no API.
+- Added evidence/provenance files and separate HTML/Markdown reports. Report regeneration/publication never calls a model. Existing analysis defaults and QC behavior remain unchanged.
+
 # MetaHopper 1.223 (pre-shipment)
 
 - Standardized the current runtime and CLI version at 1.223; earlier internal 2.x labels remain historical. Added `--version`. Existing run manifests are not rewritten.

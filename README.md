@@ -1,4 +1,4 @@
-# MetaHopper 1.223
+# MetaHopper 1.224
 
 **Pre-shipment development version · Python/Conda · Linux backend**
 
@@ -28,6 +28,7 @@ no hosted documentation URL is assumed yet.
 | Review graph coverage and export nodes | [Assembly graphs](docs/graphs.md) |
 | Annotate bacterial bins | [Bakta](docs/annotation.md) |
 | Assess HMM pathway evidence | [PathwayGenie](docs/pathways.md) |
+| Summarize run evidence with an optional model | [AI summary](docs/ai-summary.md) |
 | Create barcode-style gene-content matrices | [Comparative matrices](docs/gene-content.md) |
 | Run jobs and update client reports | [Backend operations](docs/backend.md) |
 | Resume work or troubleshoot | [Reuse](docs/resume.md) · [Troubleshooting](docs/troubleshooting.md) |
@@ -122,8 +123,10 @@ Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports, not automatically published in
 the per-sample portal. Missing annotations/HMM hits do not prove gene absence.
 
-The runtime now uses **1.223**, replacing the earlier internal **2.2.3** label
-while retaining the current features. Historical run manifests remain unchanged.
+The current runtime uses **1.224**, retaining the pre-shipment 1.XXX numbering.
+It adds an [optional AI run summary](docs/ai-summary.md) with provider-configurable
+interpretation, measured evidence tables and explicit pathway-component unions.
+Historical run manifests remain unchanged.
 Record both `python MetaHopper.py --version` and `git rev-parse HEAD` for provenance.
 See [version history](docs/releases.md) and [historical changes](CHANGES.md).
 

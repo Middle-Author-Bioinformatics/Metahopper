@@ -102,7 +102,8 @@ def result_directories(layout, rank='genus', explicit=None):
             if (p / 'pathway_summary.long.csv').is_file()]
 
 
-def read_results(directory, sample_root, stage='final', rank='genus', verify_inputs=True, check_wrapper=True):
+def read_results(directory, sample_root, stage='final', rank='genus', verify_inputs=True, check_wrapper=True,
+                 include_sequences=True, include_assets=True):
     """Use long tables, not the optionally zero-filtered display heatmap CSV."""
     root = Path(sample_root).resolve()
     directory = safe_path(directory, root)
@@ -194,7 +195,7 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
         if name in folders:
             raise ValueError('Duplicate PathwayGenie per-bin output: ' + str(name))
         folders[name] = path.parent
-    for name in trusted:
+    for name in (trusted if include_sequences else ()):
         folder = folders.get(name)
         if folder is None:
             warnings.append(name + ': no per-bin ORF/sequence folder found')
@@ -247,7 +248,7 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
     if not verify_inputs:
         warnings.append('Preview of the supplied output files. Input-bin checksums have not been compared with current MetaHopper FASTAs.')
     assets = []
-    for path in sorted(directory.rglob('*')):
+    for path in (sorted(directory.rglob('*')) if include_assets else []):
         if not path.is_file() or any(part.startswith('.') for part in path.relative_to(directory).parts) or path.suffix not in FILE_SUFFIXES:
             continue
         path = safe_path(path, root)
@@ -256,6 +257,9 @@ def read_results(directory, sample_root, stage='final', rank='genus', verify_inp
             raise ValueError('Pathway outputs changed during report generation; retry after the run finishes')
         assets.append(dict(path=path.relative_to(root).as_posix(), label=path.relative_to(directory).as_posix(),
                            size=path.stat().st_size, sha256=digest))
+    for path, digest in observed.items():
+        if sha256(path) != digest:
+            raise ValueError('Pathway outputs changed during evidence collection; retry when it finishes')
     if (directory / '.pathwaygenie.lock').exists() or sha256(directory / 'run_manifest.json') != observed[(directory / 'run_manifest.json').resolve()]:
         raise ValueError('PathwayGenie run changed during report generation; retry when it finishes')
     arguments = manifest.get('arguments', {})

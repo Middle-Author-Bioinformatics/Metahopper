@@ -1,13 +1,12 @@
-# MetaHopper 1.223
+# MetaHopper 1.224
 
 MetaHopper turns short-read metagenomes into taxonomic contig partitions,
 guarded reassembly candidates and interactive reports for manual review.
 Optional modules add CheckM quality estimates, Bakta annotation, HMM pathway
 evidence and comparative gene-content matrices.
 
-This manual describes the **1.223 pre-shipment development version**. Earlier
-internal snapshots used 2.x labels; those identifiers remain in historical run
-records. See [version history](releases.md).
+This manual describes the **1.224 pre-shipment development version**. The 1.223 update established this version format after earlier internal 2.x
+labels. Those identifiers remain in historical run records. See [version history](releases.md).
 
 | I want to… | Start here |
 | --- | --- |
@@ -17,6 +16,7 @@ records. See [version history](releases.md).
 | Curate contigs and export graph nodes | [Viewer](viewer.md) and [assembly graphs](graphs.md) |
 | Add functions or compare gene content | [Bakta](annotation.md), [PathwayGenie](pathways.md), [matrices](gene-content.md) |
 | Refresh client reports without repeating assembly | [Backend operations](backend.md) |
+| Produce an evidence-based AI interpretation | [Optional AI summary](ai-summary.md) |
 | Recover an interrupted run | [Resume and reuse](resume.md) |
 
 !!! note "What a bin represents"
