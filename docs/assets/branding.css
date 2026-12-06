@@ -1,4 +1,11 @@
 /* MetaHopper documentation: colors and original artwork from metahopper-live. */
+@font-face {
+  font-family: "MetaHopper Wordmark";
+  src: url("fonts/BarlowSemiCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
 .wy-side-nav-search {
   background: #fff;
   color: #1c3035;
@@ -8,28 +15,21 @@
 .wy-side-nav-search > a, .wy-side-nav-search > a:hover {
   color: #1c3035;
   background: transparent;
-  font-family: "Space Grotesk", system-ui, sans-serif;
-  font-size: 23px;
+  font-family: "MetaHopper Wordmark", "Arial Narrow", system-ui, sans-serif;
+  font-size: 28px;
+  line-height: 1.15;
   font-weight: 600;
-  letter-spacing: -0.045em;
+  letter-spacing: 0.015em;
 }
 .wy-side-nav-search > a::before {
   content: "";
   display: inline-block;
-  width: 36px;
+  width: 42px;
   height: 44px;
-  margin-right: 6px;
+  margin-right: 8px;
   vertical-align: middle;
   background: url("metahopper.svg") center / contain no-repeat;
   filter: grayscale(1);
-}
-.wy-side-nav-search > a::after {
-  content: "";
-  display: block;
-  height: 43px;
-  width: 155px;
-  margin: 8px auto 3px;
-  background: url("mab.svg") center / contain no-repeat;
 }
 .wy-side-nav-search input[type="text"] { border-color: #dae5e5; }
 .wy-side-nav-search .version { color: #60777e; }
@@ -42,3 +42,10 @@
 .rst-content a:hover { color: #0b5154; }
 .wy-nav-content-wrap { background: #f5f8f8; }
 .wy-nav-content { background: #fff; }
+
+/* Keep the compact mobile title consistent with the sidebar wordmark. */
+.wy-nav-top > a {
+  font-family: "MetaHopper Wordmark", "Arial Narrow", system-ui, sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
