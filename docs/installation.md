@@ -14,6 +14,55 @@ Use the same Bash session for the numbered steps. Run long downloads/builds in
 tmux or a scheduler. For an existing working installation, use
 [Update an existing server](#update-an-existing-server).
 
+## Installation at a glance
+
+Assuming Conda/Mamba and standard Linux utilities are already installed, the
+complete MetaHopper workflow requires the following software and databases.
+
+### Software
+
+| Software | Purpose |
+| --- | --- |
+| fastp | Read preprocessing and quality control |
+| MEGAHIT | Metagenomic assembly |
+| Prodigal | Gene prediction |
+| DIAMOND | Protein searches and taxonomic assignment |
+| Tiara | Prokaryotic and eukaryotic sequence classification |
+| phyloFlash | SSU rRNA profiling and assembly |
+| BWA | Read mapping |
+| Bowtie2 | Read mapping and recruitment |
+| Minimap2 | Sequence alignment |
+| SAMtools | Alignment processing |
+| Unicycler | Targeted bin reassembly |
+| CheckM (1.2.3) | Genome quality assessment |
+| Bakta (1.10.3) | Bacterial genome annotation |
+| HMMER | Protein family searches |
+| PathwayGenie (bundled) | Metabolic pathway reconstruction |
+| MAFFT | Multiple sequence alignment |
+| IQ-TREE | Phylogenetic reconstruction |
+
+See [software installation](#2-install-all-tools) for commands and supporting
+dependencies.
+
+### Databases
+
+| Database | Purpose | Setup |
+| --- | --- | --- |
+| NCBI NR | Protein homology searches | Download and build with DIAMOND |
+| NCBI protein accession-to-taxid mapping | Protein taxonomy mapping | Download for NR build |
+| NCBI Taxonomy (taxdump) | Taxonomic classification | Download |
+| SILVA 144 | rRNA profiling | Download preformatted phyloFlash database |
+| CheckM 1 reference database | Genome quality assessment | Download and register |
+| Bakta full database (schema 5) | Genome annotation | Download with Bakta |
+| AMRFinderPlus database | Resistance annotation | Initialized by Bakta downloader |
+| Tiara models | Sequence classification | Bundled with Tiara |
+| PathwayGenie HMM library | Metabolic characterization | Bundled with MetaHopper |
+
+See [database preparation](#3-download-taxonomy-and-build-the-nr-database)
+through step 6 for commands. NR must be built with taxonomy support and is the
+largest storage requirement. The last three resources do not require separate
+manual downloads.
+
 ## 1. Prepare the server
 
 You need Git, wget, tar, gzip, and Conda/Mamba. On a fresh Ubuntu/Debian server,
