@@ -2,6 +2,11 @@
 
 ## Site configuration
 
+Start with the numbered [full installation](installation.md): it installs all
+tools, downloads/builds the databases, and writes one complete configuration at
+`$HOME/.config/metahopper/config.json`. This page explains those settings; it is
+not an additional installation checklist.
+
 Use an external JSON file and pass its absolute path with `-c`. Configuration
 paths for databases and metadata expand `~`/environment variables and resolve
 relative to the configuration file. Read/assembly/output paths on the command
@@ -9,7 +14,7 @@ line resolve from the current working directory. Executable strings in `tools`
 are passed directly as argument arrays, not interpreted by a shell; use an
 absolute executable path or a command on `PATH`.
 
-A minimal configuration for the reduced workflow is:
+A minimal configuration, **only for deliberately reduced workflows**, is:
 
 ```json
 {
@@ -21,7 +26,7 @@ A minimal configuration for the reduced workflow is:
 
 This requires the disabling flags shown in the
 [reduced workflow](usage.md#paired-short-reads). The default workflow additionally
-needs the optional tools and phyloFlash database configured below.
+needs the additional tool environments and phyloFlash database configured below.
 `config.example.json` illustrates a fuller setup; edit every placeholder.
 
 ## Databases
@@ -35,7 +40,8 @@ needs the optional tools and phyloFlash database configured below.
 | Bakta standard database | `--annotate bakta` | Use a database schema compatible with the installed Bakta. Bakta 1.10.x requires schema 5.x; the directory name is not the schema version. |
 | PathwayGenie HMM panel | `--pathways pathwaygenie` | Bundled in this checkout. No separate HMM download is needed. Keep its manifest, libraries, metadata and rules together. |
 
-Use the primary installation instructions for large or evolving databases:
+The [full installation guide](installation.md#3-download-taxonomy-and-build-the-nr-database)
+gives the complete download/build commands. Primary references for those commands:
 [DIAMOND taxonomy setup](https://github.com/bbuchfink/diamond/wiki/3.-Command-line-options),
 [NCBI taxonomy downloads](https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/),
 [phyloFlash](https://github.com/HRGV/phyloFlash),
@@ -63,7 +69,7 @@ the environments you created. Do not replace other settings with this fragment.
 
 ```json
 {
-  "phyloflash_db": "/data/databases/phyloflash/138.1",
+  "phyloflash_db": "/data/databases/phyloflash/144",
   "bakta_db": "/data/databases/bakta/db",
   "bakta_args": ["--skip-plot"],
   "tools": {
