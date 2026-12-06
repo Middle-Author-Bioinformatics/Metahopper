@@ -57,6 +57,17 @@ for behavior beyond the parser.
 
 See [read QC](read-qc.md) for stream accounting and compatibility with old runs.
 
+### Host subtraction
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--host FASTA` | `None` | Host reference to subtract after QC, before MEGAHIT; plain or gzip |
+| `--no-host` | `—` | Clear a saved host reference on resume |
+| `--host-cache-dir` | XDG cache or `~/.cache/metahopper/host-index` | Shared content-keyed Bowtie2 index cache |
+| `--host-keep-orphans` | `False` | Keep an unmapped mate as single when its partner aligns to host |
+
+See [host subtraction](host-filtering.md) for reference choice and limitations.
+
 ### Contigs and prefilter
 
 | Option | Default | Description / choices |

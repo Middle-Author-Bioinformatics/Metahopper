@@ -1,11 +1,11 @@
-# MetaHopper 1.224
+# MetaHopper 1.226
 
 MetaHopper turns short-read metagenomes into taxonomic contig partitions,
 guarded reassembly candidates and interactive reports for manual review.
 Optional modules add CheckM quality estimates, Bakta annotation, HMM pathway
 evidence and comparative gene-content matrices.
 
-This manual describes the **1.224 pre-shipment development version**. The 1.223 update established this version format after earlier internal 2.x
+This manual describes the **1.226 pre-shipment development version**. The 1.223 update established this version format after earlier internal 2.x
 labels. Those identifiers remain in historical run records. See [version history](releases.md).
 
 | I want to… | Start here |

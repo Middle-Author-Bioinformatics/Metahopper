@@ -26,7 +26,7 @@ def run_files(root, stage):
         return path
 
     records = set()
-    for name in ('run.json', 'run_manifest.json', 'pipeline_status.json', 'postprocess_status.json'):
+    for name in ('run.json', 'run_manifest.json', 'pipeline_status.json', 'postprocess_status.json', 'host_filter/summary.json'):
         if (root / name).is_file():
             records.add(root / name)
     records.update(root.glob('pathwaygenie.*.status.json'))

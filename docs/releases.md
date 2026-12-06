@@ -1,5 +1,17 @@
 # Version history
 
+## 1.226 — host read subtraction and documented quality scope
+
+Adds optional `--host FASTA` subtraction after QC, before MEGAHIT, with paired and
+single stream retention, an optional unmapped-partner rescue policy, shared locked
+index caching, compatible checkpoints and portable provenance. No host subtraction
+runs by default. See [host filtering](host-filtering.md).
+
+Documents why full pipeline CheckM results can span all requested ranks while
+saved-final postprocessing assesses genus only and preserves existing other-rank
+scores. Analysis defaults are unchanged; the main CLI still takes one library,
+and the project-specific paired-folder wrapper forwards host options.
+
 ## 1.225 — read retention and portable results
 
 Paired fastp QC now merges supported overlaps, keeps passing orphans, and carries
@@ -57,7 +69,7 @@ while sharing a version. Scientific results retain their recorded provenance.
 The [original changelog](https://github.com/Middle-Author-Bioinformatics/Metahopper/blob/main/CHANGES.md)
 preserves the earlier internal 2.x descriptions. Historical statements describe
 those snapshots and may have been superseded. This manual documents the current
-1.224 behavior.
+1.226 behavior.
 
 ## Release practice
 
