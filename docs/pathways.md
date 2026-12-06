@@ -56,7 +56,7 @@ selected conventional biosynthetic reactions, not every alternative route.
 For fast-evolving reduced symbionts, missed ORFs and divergent homologs need
 additional investigation.
 
-Read the [full bundled PathwayGenie manual](https://github.com/Middle-Author-Bioinformatics/Metahopper/blob/main/pathwaygenie/README.md)
+Read the [full bundled PathwayGenie manual](https://github.com/Middle-Author-Bioinformatics/MetaHopper/blob/main/pathwaygenie/README.md)
 for model cutoffs, fusion handling, pathway definitions, unassayed steps,
 reference operons, configuration changes, cache rules and source attribution.
 Changing the HMM library or gene-calling settings can require new external
