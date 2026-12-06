@@ -1,0 +1,44 @@
+/* MetaHopper documentation: colors and original artwork from metahopper-live. */
+.wy-side-nav-search {
+  background: #fff;
+  color: #1c3035;
+  border-bottom: 1px solid #dae5e5;
+  padding: 18px 12px 14px;
+}
+.wy-side-nav-search > a, .wy-side-nav-search > a:hover {
+  color: #1c3035;
+  background: transparent;
+  font-family: "Space Grotesk", system-ui, sans-serif;
+  font-size: 23px;
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+.wy-side-nav-search > a::before {
+  content: "";
+  display: inline-block;
+  width: 36px;
+  height: 44px;
+  margin-right: 6px;
+  vertical-align: middle;
+  background: url("metahopper.svg") center / contain no-repeat;
+  filter: grayscale(1);
+}
+.wy-side-nav-search > a::after {
+  content: "";
+  display: block;
+  height: 43px;
+  width: 155px;
+  margin: 8px auto 3px;
+  background: url("mab.svg") center / contain no-repeat;
+}
+.wy-side-nav-search input[type="text"] { border-color: #dae5e5; }
+.wy-side-nav-search .version { color: #60777e; }
+.wy-nav-top { background: #126a6d; }
+.wy-nav-side { background: #1c3035; }
+.wy-menu-vertical header, .wy-menu-vertical p.caption { color: #a2d7d6; }
+.wy-menu-vertical a:hover { background: #284651; }
+.wy-menu-vertical li.current a:hover { background: #e0edeb; }
+.rst-content a, .wy-breadcrumbs a { color: #136b78; }
+.rst-content a:hover { color: #0b5154; }
+.wy-nav-content-wrap { background: #f5f8f8; }
+.wy-nav-content { background: #fff; }
