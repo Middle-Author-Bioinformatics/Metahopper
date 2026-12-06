@@ -1,4 +1,4 @@
-# MetaHopper 1.224
+# MetaHopper 1.225
 
 **Pre-shipment development version · Python/Conda · Linux backend**
 
@@ -23,6 +23,8 @@ no hosted documentation URL is assumed yet.
 | Install all tools and download every database | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
+| Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
+| Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
 | Understand outputs and evidence | [Results](docs/results.md) |
 | Explore bins, annotations and downloads | [Report guide](docs/viewer.md) |
 | Share HTML, graphs and sequences offline | [Portable sharing](docs/sharing.md) |
@@ -68,6 +70,11 @@ The report is `RUN/metahopper_report.html`; retained bins are under
 `RUN/final/bins/<rank>/`. Status is in `pipeline.log` and
 `pipeline_status.json`. See [results](docs/results.md) for the complete layout.
 
+The report also creates `RUN/metahopper_portable.zip` with matching assembly,
+bin FASTAs, graph sources, annotation and logs. The compressed default ceiling is
+1000 MB; oversize exports fail explicitly without dropping required files.
+Recipients extract the ZIP and open the HTML offline. See [portable sharing](docs/sharing.md).
+
 ```bash
 python MetaHopper.py --resume /data/project/Sample01
 python metahopper_report.py -i /data/project/Sample01
@@ -111,9 +118,12 @@ Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports, not automatically published in
 the per-sample portal. Missing annotations/HMM hits do not prove gene absence.
 
-The current runtime uses **1.224**, retaining the pre-shipment 1.XXX numbering.
-It adds an [optional AI run summary](docs/ai-summary.md) with provider-configurable
-interpretation, measured evidence tables and explicit pathway-component unions.
+The current runtime uses **1.225**, retaining the pre-shipment 1.XXX numbering.
+It adds merged/orphan read retention, a bounded portable results ZIP, sequence
+copy/BLAST actions, explicit scatter zoom controls and component-level graph
+exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
+off by default. The [optional AI run summary](docs/ai-summary.md) retains
+provider-configurable interpretation and measured evidence tables.
 Historical run manifests remain unchanged.
 Record both `python MetaHopper.py --version` and `git rev-parse HEAD` for provenance.
 See [version history](docs/releases.md) and [historical changes](CHANGES.md).

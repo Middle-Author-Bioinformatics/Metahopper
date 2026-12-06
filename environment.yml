@@ -8,7 +8,7 @@ dependencies:
   - numpy
   - scikit-learn
   - pysam
-  - fastp
+  - fastp>=0.23.4
   - prodigal=2.6.3
   - diamond>=2.1.17
   - megahit

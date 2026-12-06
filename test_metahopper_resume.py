@@ -133,7 +133,10 @@ class PipelineTests(unittest.TestCase):
         args = list(map(str, arguments))
         def value(flag): return Path(args[args.index(flag) + 1])
         if tool == 'fastp':
-            for flag in ('-o', '--json', '--html'): write(value(flag), 'fixture\n')
+            import gzip
+            path = value('-o'); path.parent.mkdir(parents=True, exist_ok=True)
+            with gzip.open(path, 'wt') as handle: handle.write('@read\n' + 'ACGT' * 20 + '\n+\n' + 'I' * 80 + '\n')
+            write(value('--json'), '{}\n'); write(value('--html'), 'fixture\n')
         elif tool == 'diamond' and args[0] == 'blastp':
             write(value('--out'), 'fixture hits\n')
         elif tool == 'prodigal':

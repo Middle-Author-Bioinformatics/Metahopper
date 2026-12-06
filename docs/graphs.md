@@ -59,6 +59,28 @@ preserve the viewport. Normal scrolling is preserved while zoom mode is off.
 
 ## Graph sources and mappings
 
+### Exploring large selections
+
+Selecting 500 contigs is a reasonable starting request, but a report contig can
+map to several graph segments, and selected contigs can belong to different
+source graphs/components. An edge represents an assembler overlap/link, not a
+taxonomic relationship, co-abundance or demonstrated interaction. A connected
+component is not necessarily one genome, and a loop does not prove a complete
+circular chromosome.
+
+For selections of 100 or more contigs, the dialog starts with **Selected segments
+only** and hides labels. **Explore component** lists connected components in the
+available catalogue, their selected-segment counts and catalogue-node counts.
+Choose one component, then add one-link context; two-link context is available
+when useful. Component counts describe the available catalogue, which may itself
+be a retained two-link subset of a very large original graph.
+
+The node limit remains explicit. Selected segments are never silently dropped;
+if they exceed it, choose a component, narrow the selection or increase the
+limit. Neighbour nodes omitted by the display cap are reported separately.
+Zoom/pan and hover inspect local structure; select graph nodes for TSV/FASTA
+export. This exploration does not change bin membership or recruit reads.
+
 Graph generation uses GFA1 `S`, `L`, `J`, `P` and `W` records. Unsupported record
 types are counted and reported. GFA2 is rejected. Source files are kept separate;
 segment `1` in Sodalis is never confused with segment `1` in another source graph.

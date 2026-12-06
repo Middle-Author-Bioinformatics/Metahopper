@@ -26,6 +26,7 @@
   E('pathway-protein-aa').textContent=record.aa?record.aa.match(/.{1,70}/g).join('\n'):'No protein sequence embedded for this record.';
   E('pathway-protein-nt').textContent=record.nt?record.nt.match(/.{1,70}/g).join('\n'):'No coding sequence embedded for this record.';
   E('pathway-protein-aa-download').disabled=!record.aa;E('pathway-protein-nt-download').disabled=!record.nt;
+  window.MHSequenceActions.bind('pathway-protein',record.aa,record.nt);
   var contig=record.original_contig||first.contig,scatter=window.DATA&&window.DATA.scatter;E('pathway-locate-contig').disabled=!(scatter&&scatter.ids&&scatter.ids.includes(contig));
   E('pathway-protein-message').textContent=E('pathway-locate-contig').disabled?'This contig is not in the report’s plotted contig set.':'';
   E('pathway-protein-dialog').showModal();
