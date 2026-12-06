@@ -13,6 +13,7 @@ Even `--skip-reassembly` produces `final/`.
 | `logs/`, `logs/commands.jsonl` | Tool logs and recorded commands |
 | `work/checkpoints/` | Completion proofs used for compatible reuse |
 | `qc/fastp.html`, `qc/fastp.json` | Read QC report and structured statistics |
+| `host_filter/summary.json` | Reference, pairing policy and removed/retained counts when host subtraction was requested |
 | `megahit/final.contigs.fa` or `assembly/preliminary_contigs.fasta` | Initial length-filtered assembly, depending on source |
 | `megahit/assembly.gfa`, `megahit/assembly_graph.json` | De novo overlap graph and export provenance when available |
 | `assembly/preliminary_graph.gfa` or `.gfa.gz` | Retained user-supplied graph when provided |
@@ -68,6 +69,26 @@ assembly once at the selected rank, including unbinned sequence; a name search
 does not shrink that total. Nested ranks must not be summed together.
 
 ## Quality and functions
+
+### Why some ranks have CheckM scores and others do not
+
+| Entry point | Default CheckM behavior |
+| --- | --- |
+| `MetaHopper.py` | Off. `--checkm` assesses final bins at every rank in `--ranks`; default phylum, class, order, family, genus and species |
+| `run_metahopper_batch.py` | Enables `--checkm`, therefore uses the main pipeline's requested ranks |
+| `metahopper_postprocess.py` | Assesses saved final genus bins, reusing valid quality results where possible; preserves existing scores at other ranks |
+
+The plain unbinned/catch-all `Unclassified` bin is excluded by the main CheckM
+runner. Other bins can lack scores if their assessment failed or was never run.
+Mixing full analyses with genus-only postprocessing can therefore produce all-rank
+scores for some samples and genus-only scores for others. Check saved `run.json`,
+`postprocess_status.json`, `final/checkm.tsv` and logs to establish a particular
+sample's history. Refreshing HTML does not calculate missing CheckM estimates.
+
+A higher-rank taxonomic partition can contain several genomes: its marker-based
+quality estimates are not the quality of an individual MAG. Compare equivalent
+ranks and interpret reduced symbionts in their lineage context.
+
 
 CheckM completeness, contamination and strain heterogeneity describe the assessed
 rank/bin. Genus quality scores do not establish phylum or family quality. Missing

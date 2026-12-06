@@ -1,4 +1,4 @@
-# MetaHopper 1.225
+# MetaHopper 1.226
 
 **Pre-shipment development version · Python/Conda · Linux backend**
 
@@ -24,6 +24,7 @@ no hosted documentation URL is assumed yet.
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
+| Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
 | Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
 | Understand outputs and evidence | [Results](docs/results.md) |
 | Explore bins, annotations and downloads | [Report guide](docs/viewer.md) |
@@ -65,6 +66,11 @@ enables CheckM, Bakta and PathwayGenie with explicit flags. Installing those too
 does not enable their stages automatically. Supply an existing
 assembly with `--assembly assembly.fasta`, and its matching GFA1 with
 `--assembly-graph assembly.gfa` (gzip is supported). **Reads are still required.**
+
+The main CLI processes one library per invocation. To subtract host reads before
+MEGAHIT, add `--host /data/references/host.fna.gz`; see [host subtraction](docs/host-filtering.md)
+for pairing policy, reference choice and cached indexes. The paired-folder batch
+wrapper has project-specific sample and AWS publication defaults.
 
 The report is `RUN/metahopper_report.html`; retained bins are under
 `RUN/final/bins/<rank>/`. Status is in `pipeline.log` and
@@ -118,7 +124,7 @@ Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports, not automatically published in
 the per-sample portal. Missing annotations/HMM hits do not prove gene absence.
 
-The current runtime uses **1.225**, retaining the pre-shipment 1.XXX numbering.
+The current runtime uses **1.226**, retaining the pre-shipment 1.XXX numbering.
 It adds merged/orphan read retention, a bounded portable results ZIP, sequence
 copy/BLAST actions, explicit scatter zoom controls and component-level graph
 exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and

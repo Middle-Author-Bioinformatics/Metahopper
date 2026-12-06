@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""MetaHopper 1.225: taxonomy partitions, assembly-graph review and optional functional annotation.
+"""MetaHopper 1.226: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
   2  fastp read QC
+ 2b  optional host-reference read subtraction
   3  MEGAHIT (or a supplied assembly) + contig length filter
   4  Prodigal ORFs + Tiara domain prefilter (eukarya/organelle contigs are not searched)
   5  DIAMOND vs NR on the first/spaced N ORFs per contig
@@ -31,7 +32,7 @@ import taxbin as tb  # noqa: E402
 from metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
 from metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
 
-VERSION = '1.225'
+VERSION = '1.226'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 
@@ -98,10 +99,12 @@ def checkpoint_context(args, config):
     ordination = options('binarena_kmers', 'binarena_methods', 'binarena_min_length',
                          'binarena_max_contigs', 'binarena_force', 'binarena_seed', 'binarena_include_excluded')
     filtering = options('prefilter', 'rescue_coding_density', 'rescue_eukarya', 'prefilter_audit')
-    return {
+    contexts = {
         'dbinfo': {'database': fingerprint(config.get('diamond_db')), 'tool': tool('diamond')},
         'phyloflash': {'database': fingerprint(config.get('phyloflash_db')), 'tool': tool('phyloFlash.pl')},
         'qc': dict(options('qc_min_length', 'no_merge_reads'), tool=tool('fastp'), retention_schema=2),
+        'host_filter': dict(options('host_keep_orphans'), reference=fingerprint(getattr(args, 'host', None)),
+                            aligner=tool('bowtie2'), builder=tool('bowtie2-build'), schema=1),
         'assembly': dict(options('min_contig_len'), tool=tool('megahit') if not args.assembly else None),
         'preliminary_prodigal': {'tool': tool('prodigal')},
         'tiara': dict(options('min_contig_len'), tool=tool('tiara')),
@@ -122,6 +125,10 @@ def checkpoint_context(args, config):
                            tools={name: tool(name) for name in ('bowtie2', 'bowtie2-build', 'samtools',
                                                                 'prodigal', 'diamond', 'mafft', 'iqtree2', 'iqtree')}),
     }
+    # Per-bin reuse must also change when host filtering changes, even if a
+    # supplied assembly and aggregate coverage/pool counts happen to be equal.
+    if getattr(args, 'host', None): contexts['reassembly']['host_filter'] = contexts['host_filter']
+    return contexts
 
 
 # ---------------------------------------------------------------------------------------
@@ -151,10 +158,17 @@ def audit_reuse(args, config, out):
         suffix = '.gfa.gz' if str(args.assembly_graph).endswith('.gz') else '.gfa'
         assembly_outputs.append(out / 'assembly' / ('preliminary_graph' + suffix))
     cdir = out / 'classification'
-    specs = [('qc', [args.read1, args.read2], qc_outputs, []),
-             ('assembly', ([args.assembly] if args.assembly else reads) + [getattr(args, 'assembly_graph', None)],
-              assembly_outputs, [] if args.assembly else ['qc']),
-             ('preliminary_prodigal', [assembly], [cdir / 'orfs.faa', cdir / 'orfs.gff'], ['assembly'])]
+    specs = [('qc', [args.read1, args.read2], qc_outputs, [])]
+    host = getattr(args, 'host', None)
+    if host:
+        from metahopper_host import host_outputs, load_host_reads
+        try: host_reads = list(load_host_reads(out))
+        except (OSError, ValueError, KeyError, TypeError): host_reads = host_outputs(out)[:-1]
+        specs.append(('host_filter', [*reads, host], host_outputs(out), ['qc']))
+        reads = host_reads
+    specs += [('assembly', ([args.assembly] if args.assembly else reads) + [getattr(args, 'assembly_graph', None)],
+               assembly_outputs, [] if args.assembly else ['host_filter' if host else 'qc']),
+              ('preliminary_prodigal', [assembly], [cdir / 'orfs.faa', cdir / 'orfs.gff'], ['assembly'])]
     if args.prefilter == 'tiara':
         specs.append(('tiara', [assembly], [cdir / 'tiara.tsv'], ['assembly']))
     specs.append(('preliminary_diamond', [cdir / 'orfs.faa'] + ([cdir / 'tiara.tsv'] if args.prefilter == 'tiara' else []),
@@ -410,7 +424,7 @@ def candidate_decision(before, after, retained, min_retained=0.95, max_inflation
 # Validation
 # ---------------------------------------------------------------------------------------
 def validate(args, config):
-    for p in [args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None)]:
+    for p in [args.read1, args.read2, args.assembly, getattr(args, 'assembly_graph', None), getattr(args, 'host', None)]:
         if p and not Path(p).is_file(): raise ValueError(f'Input file does not exist: {p}')
     for key in ('diamond_db', 'taxdump'):
         if not config.get(key): raise ValueError(f'Missing config key: {key}')
@@ -422,6 +436,7 @@ def validate(args, config):
     if not args.skip_reassembly and args.reassemble_rank not in args.ranks:
         raise ValueError('--reassemble-rank must be one of --ranks')
     required = ['fastp', 'prodigal', 'diamond', 'bwa']
+    if getattr(args, 'host', None): required += ['bowtie2', 'bowtie2-build']
     if not args.skip_phyloflash:
         required.append('phyloFlash.pl')
         if not config.get('phyloflash_db') or not Path(config['phyloflash_db']).exists():
@@ -512,6 +527,25 @@ def stage_qc(runner, args, out, ck):
     reads = finish_qc(out, bool(args.read2))
     ck.done('qc', outputs)
     return reads
+
+
+def stage_host_filter(runner, args, out, reads, ck):
+    host = getattr(args, 'host', None)
+    if not host:
+        ck.skip('host_filter', 'Disabled; no --host FASTA')
+        return reads
+    from metahopper_host import filter_host, host_outputs, load_host_reads
+    inputs = [*reads, host]
+    if ck.get('host_filter', inputs=inputs, required=host_outputs(out)):
+        return load_host_reads(out)
+    note('2b   Host read subtraction (Bowtie2); before assembly')
+    cache = getattr(args, 'host_cache_dir', None) or (Path(os.environ.get('XDG_CACHE_HOME', str(Path.home() / '.cache'))) / 'metahopper/host-index')
+    retained = filter_host(runner, host, reads, out, args.threads, cache, getattr(args, 'host_keep_orphans', False))
+    summary = json.loads((out / 'host_filter/summary.json').read_text())
+    counts = summary['counts']
+    note(f'     host subtraction removed {counts["removed_reads"]:,} / {counts["input_reads"]:,} post-QC records ({summary["removed_fraction"]:.1%})')
+    ck.done('host_filter', host_outputs(out))
+    return retained
 
 
 def stage_megahit_graph(out, ck, force=False):
@@ -664,7 +698,7 @@ def main(args):
         if config.get(key):
             p = Path(os.path.expandvars(config[key])).expanduser()
             config[key] = str((config_path.parent / p).resolve())
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references', 'host', 'host_cache_dir'):
         if getattr(args, key, None): setattr(args, key, str(Path(getattr(args, key)).resolve()))
     validate(args, config)
     out = Path(args.out).resolve()
@@ -704,6 +738,7 @@ def run_pipeline(args, config, out):
             runner.run('diamond', ['dbinfo', '--db', config['diamond_db']], 'database_preflight'); ck.done('dbinfo')
         stage_phyloflash(runner, args, config, out, ck)
         reads = stage_qc(runner, args, out, ck)
+        reads = stage_host_filter(runner, args, out, reads, ck)
         assembly = stage_assembly(runner, args, out, reads, ck)
         seqs = load_sequences(assembly)
         ids = list(seqs); lengths = {c: len(s) for c, s in seqs.items()}
@@ -1308,6 +1343,11 @@ def parse_args(argv=None):
     p.add_argument('-o', '--out'); p.add_argument('-c', '--config')
     p.add_argument('--assembly', help='Skip MEGAHIT and use this FASTA')
     p.add_argument('--assembly-graph', help='GFA1 (.gfa or .gfa.gz) matching --assembly; retained for report graphs')
+    host = p.add_mutually_exclusive_group()
+    host.add_argument('--host', metavar='FASTA', help='Subtract reads aligned to this host reference after QC and before MEGAHIT (.gz supported)')
+    host.add_argument('--no-host', dest='host', action='store_const', const=None, help='Disable a saved host reference on resume')
+    p.add_argument('--host-cache-dir', help='Shared host-index cache directory (default XDG_CACHE_HOME or ~/.cache, under metahopper/host-index)')
+    p.add_argument('--host-keep-orphans', action='store_true', help='Keep an unmapped mate as a single read when its partner aligns to the host; default removes the entire host-positive pair')
     p.add_argument('--resume', metavar='RUN_DIR', help='Continue a run; finished stages are reused')
     p.add_argument('--force-overwrite', action='store_true',
                    help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')

@@ -31,7 +31,19 @@ python MetaHopper.py \
 Disabling Tiara changes which contigs are searched. This example still filters
 short contigs and configured excluded kingdoms. Supply a single-end input with
 `-1` alone; the main workflow always needs reads, including when an assembly is
-supplied. The batch wrapper requires paired reads.
+supplied. The main CLI accepts one library per invocation, not a folder. The batch wrapper
+requires paired reads and discovers top-level `*_R1.fq.gz` / `*_R2.fq.gz` or
+`*_R1.fastq.gz` / `*_R2.fastq.gz` pairs. It has project-specific exclusions, output
+names and automatic AWS publication; inspect `python run_metahopper_batch.py --help`
+and `--plan` before executing a batch. It is not a general-purpose offline folder runner.
+
+## Subtract host reads
+
+Add `--host /data/references/host.fna.gz` to filter QC reads before MEGAHIT.
+By default, either mate mapping removes the whole pair; `--host-keep-orphans`
+rescues an unmapped mate as a single read. Use a curated host-only reference,
+particularly when studying symbionts. See [host subtraction](host-filtering.md)
+for cache settings, output counts and resume behavior.
 
 ## Existing assembly and matching graph
 

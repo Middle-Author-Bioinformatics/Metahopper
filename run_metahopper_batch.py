@@ -128,6 +128,9 @@ def pipeline_command(args, sample):
                '--pathway-jobs', str(args.pathway_jobs)]
     if args.force_overwrite:
         command.append('--force-overwrite')
+    if getattr(args, 'host', None): command += ['--host', str(args.host)]
+    if getattr(args, 'host_cache_dir', None): command += ['--host-cache-dir', str(args.host_cache_dir)]
+    if getattr(args, 'host_keep_orphans', False): command.append('--host-keep-orphans')
     return command
 
 
@@ -198,7 +201,7 @@ def load_config(args):
 
 def sample_options(module, args, sample):
     options = module.parse_args(pipeline_command(args, sample)[2:])
-    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references'):
+    for key in ('read1', 'read2', 'assembly', 'assembly_graph', 'references', 'host', 'host_cache_dir'):
         if getattr(options, key, None):
             setattr(options, key, str(Path(getattr(options, key)).expanduser().resolve()))
     return options
@@ -405,6 +408,9 @@ def parse_args(argv=None):
     parser.add_argument('-c', '--config', type=Path, help='Default: PIPELINE_DIR/config.json')
     parser.add_argument('-t', '--threads', type=int, default=24)
     parser.add_argument('--memory', type=int, default=64, help='GB, one sample at a time')
+    parser.add_argument('--host', type=Path, help='One host FASTA to subtract from every selected sample before assembly')
+    parser.add_argument('--host-cache-dir', type=Path, help='Shared host-index cache; same semantics as the main CLI')
+    parser.add_argument('--host-keep-orphans', action='store_true', help='Rescue an unmapped mate when its partner aligns to the host')
     parser.add_argument('--pathway-jobs', type=int, default=3, help='Concurrent bins within the shared thread budget')
     parser.add_argument('--bucket', default=BUCKET)
     parser.add_argument('--prefix', default='reports/aphrophora/')
@@ -426,6 +432,8 @@ def parse_args(argv=None):
     for key in ('source', 'pipeline_dir', 'publisher'):
         setattr(args, key, getattr(args, key).expanduser().resolve())
     args.config = (args.config or args.pipeline_dir / 'config.json').expanduser().resolve()
+    if args.host: args.host = args.host.expanduser().resolve()
+    if args.host_cache_dir: args.host_cache_dir = args.host_cache_dir.expanduser().resolve()
     if not args.source.is_dir():
         parser.error('--source must be an existing directory')
     if args.threads < 1 or args.memory < 4 or not 1 <= args.pathway_jobs <= args.threads:
@@ -434,6 +442,9 @@ def parse_args(argv=None):
         parser.error('Graph limits must be positive')
     if args.publish_only and args.force_overwrite:
         parser.error('--publish-only cannot be combined with --force-overwrite')
+    if args.host and (args.publish_only or args.existing_final_only):
+        parser.error('--host requires analysis from reads, not publication or existing-final-only postprocessing')
+    if args.host and not args.host.is_file(): parser.error('--host must be an existing FASTA')
     if args.existing_final_only and (args.force_overwrite or args.allow_recompute):
         parser.error('--existing-final-only preserves existing bins and cannot be combined with recomputation flags')
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]', args.bucket):

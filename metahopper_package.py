@@ -103,7 +103,7 @@ def create_package(root, report=None, output=None, max_bytes=1_000_000_000, log=
         for path in (root / 'reassembly').glob('*/bounded_walk.json'):
             required.add(path.relative_to(root).as_posix())
         for name in ('run.json', 'run_manifest.json', 'pipeline_status.json', 'postprocess_status.json',
-                     'qc/fastp.html', 'qc/fastp.json', 'qc/read_manifest.json',
+                     'qc/fastp.html', 'qc/fastp.json', 'qc/read_manifest.json', 'host_filter/summary.json',
                      'report_support/run_info.json', 'report_support/full_run.log'):
             if (root / name).is_file(): required.add(name)
         for directory in (layout.base / 'annotation', layout.base / 'pathways', root / 'inspection', root / 'ai_summary'):

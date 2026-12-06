@@ -1,3 +1,9 @@
+# MetaHopper 1.226 (pre-shipment)
+
+- Add opt-in host-reference subtraction after QC and before MEGAHIT, propagating retained paired/single reads into coverage, recruitment, reassembly and inspection. Default removes a pair if either mate maps; an explicit flag rescues unmapped partners.
+- Add a shared, locked, content-keyed Bowtie2 index cache, retained-read accounting, checkpoint reuse and saved host-filter evidence in report provenance and portable packages. Batch mode forwards host options.
+- Clarify CheckM defaults across main, batch and genus-only postprocessing entry points, and single-library versus folder input. CheckM defaults remain unchanged.
+
 # MetaHopper 1.225 (pre-shipment)
 
 - Retain disjoint paired, merged and passing-orphan streams through QC, assembly, mapping, inspection and guarded reassembly. Added a QC manifest, configurable 50 bp length default, and versioned retention checkpoints.
