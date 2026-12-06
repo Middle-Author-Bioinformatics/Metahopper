@@ -45,15 +45,21 @@ The repository includes `.readthedocs.yaml`, `mkdocs.yml`, and pinned MkDocs bui
 requirements. It is **ready to import**, but these files do not create a hosted
 account/project or guarantee a particular domain is available.
 
-After the PR is merged:
+For a new hosting setup:
 
 1. Sign into [Read the Docs](https://app.readthedocs.org/) and connect GitHub.
-2. Import `Middle-Author-Bioinformatics/Metahopper`, select `main`, and use the
+2. Import `Middle-Author-Bioinformatics/MetaHopper`, select `main`, and use the
    root `.readthedocs.yaml` configuration.
 3. Build `latest`, verify navigation/search, and enable tagged versions when
    deliberate releases exist.
 4. Add the actual successful documentation URL to the README and repository
    homepage. Set `site_url` in `mkdocs.yml` to the project's canonical URL.
+
+After importing through the GitHub integration, pushes to the active `main`
+branch trigger builds of `latest`. Check the project's Builds tab after a push;
+a failed build does not publish the new documentation. No separate GitHub
+Actions deployment or biological databases are needed. See the official
+[Git integration guide](https://docs.readthedocs.com/platform/stable/reference/git-integration.html).
 
 The hosting account connection is a one-time owner setup. Documentation is
 public; never add private reports, credentials or client datasets to `docs/`.
