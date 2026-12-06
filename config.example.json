@@ -1,7 +1,7 @@
 {
   "diamond_db": "/data/databases/nr/nr.dmnd",
   "taxdump": "/data/databases/taxdump",
-  "phyloflash_db": "/data/databases/phyloflash/138.1",
+  "phyloflash_db": "/data/databases/phyloflash/144",
   "diamond_args": [
     "--evalue",
     "1e-5",
@@ -17,6 +17,9 @@
       "mh-phyloflash",
       "phyloFlash.pl"
     ],
+    "unicycler": ["conda", "run", "--no-capture-output", "-n", "unicycler_env", "unicycler"],
+    "checkm": ["conda", "run", "--no-capture-output", "-n", "checkm_env", "checkm"],
+    "bakta": ["conda", "run", "--no-capture-output", "-n", "bakta_env", "bakta"],
     "tiara": [
       "conda",
       "run",
