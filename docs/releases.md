@@ -66,7 +66,7 @@ while sharing a version. Scientific results retain their recorded provenance.
 
 ## Historical internal versions
 
-The [original changelog](https://github.com/Middle-Author-Bioinformatics/Metahopper/blob/main/CHANGES.md)
+The [original changelog](https://github.com/Middle-Author-Bioinformatics/MetaHopper/blob/main/CHANGES.md)
 preserves the earlier internal 2.x descriptions. Historical statements describe
 those snapshots and may have been superseded. This manual documents the current
 1.226 behavior.
