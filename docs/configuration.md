@@ -3,7 +3,7 @@
 ## Site configuration
 
 Start with the numbered [full installation](installation.md): it installs all
-tools, downloads/builds the databases, and writes one complete configuration at
+tools, reuses or downloads/builds the databases, and writes one complete configuration at
 `$HOME/.config/metahopper/config.json`. This page explains those settings; it is
 not an additional installation checklist.
 
@@ -28,6 +28,9 @@ This requires the disabling flags shown in the
 [reduced workflow](usage.md#paired-short-reads). The default workflow additionally
 needs the additional tool environments and phyloFlash database configured below.
 `config.example.json` illustrates a fuller setup; edit every placeholder.
+The historical repository-root `config.json` is specific to an existing server
+and is not a client installation template. Always pass your own external JSON
+file with `-c`.
 
 ## Databases
 
@@ -35,7 +38,7 @@ needs the additional tool environments and phyloFlash database configured below.
 | --- | --- | --- |
 | Taxonomy-enabled DIAMOND protein database | All main analyses | Use a prepared NR DIAMOND database with accession-to-taxid mapping. The `staxids` output must contain usable NCBI taxids; an ordinary taxonomy-free protein database is insufficient. |
 | NCBI taxdump | All main analyses | Extract matching `nodes.dmp` and `names.dmp` into the configured directory; preserve `merged.dmp` when supplied. Record the taxonomy snapshot date. |
-| phyloFlash database | Unless `--skip-phyloflash` | Prepare using phyloFlash's database builder and set `phyloflash_db` to the resulting version directory. |
+| phyloFlash database | Unless `--skip-phyloflash` | Reuse a compatible prepared database or download the preformatted archive; set `phyloflash_db` to the resulting version directory. |
 | CheckM lineage database | `--checkm` | Set the CheckM **1** database root in its own environment. CheckM2 is not a replacement for this integration's `lineage_wf` interface. |
 | Bakta standard database | `--annotate bakta` | Use a database schema compatible with the installed Bakta. Bakta 1.10.x requires schema 5.x; the directory name is not the schema version. |
 | PathwayGenie HMM panel | `--pathways pathwaygenie` | Bundled in this checkout. No separate HMM download is needed. Keep its manifest, libraries, metadata and rules together. |
