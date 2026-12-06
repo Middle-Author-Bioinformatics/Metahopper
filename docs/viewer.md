@@ -1,5 +1,8 @@
 # Using the interactive report
 
+For offline sharing, required sequence/graph files, and package-size tradeoffs,
+see [Share a portable report](sharing.md).
+
 
 ## Report navigation
 
