@@ -45,7 +45,8 @@ DIAMOND NR, NCBI taxdump, phyloFlash/SILVA, CheckM 1, the full Bakta database,
 configuration and verification. PathwayGenie's HMM panel is bundled.
 Existing compatible databases can be reused independently of the new software
 environments; see [database reuse](docs/installation.md#reuse-existing-databases-before-steps-36).
-The clone destination is configurable and need not match the GitHub repository name.
+The repository and recommended checkout are both named `MetaHopper`; the
+local clone destination remains configurable.
 
 Install everything once; choose analyses per sample. Separate environments avoid
 dependency conflicts. Keep the complete checkout together, including report
