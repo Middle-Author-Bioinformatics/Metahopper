@@ -20,7 +20,7 @@ no hosted documentation URL is assumed yet.
 
 | Task | Guide |
 | --- | --- |
-| Install all tools and download every database | [Full installation](docs/installation.md) |
+| Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
@@ -43,6 +43,9 @@ Follow the eight numbered tasks in the [full installation guide](docs/installati
 It covers the server prerequisites, **all** tool environments, taxonomy-enabled
 DIAMOND NR, NCBI taxdump, phyloFlash/SILVA, CheckM 1, the full Bakta database,
 configuration and verification. PathwayGenie's HMM panel is bundled.
+Existing compatible databases can be reused independently of the new software
+environments; see [database reuse](docs/installation.md#reuse-existing-databases-before-steps-36).
+The clone destination is configurable and need not match the GitHub repository name.
 
 Install everything once; choose analyses per sample. Separate environments avoid
 dependency conflicts. Keep the complete checkout together, including report
