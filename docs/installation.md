@@ -14,6 +14,55 @@ Use the same Bash session for the numbered steps. Run long downloads/builds in
 tmux or a scheduler. For an existing working installation, use
 [Update an existing server](#update-an-existing-server).
 
+## Installation at a glance
+
+Assuming Conda/Mamba and standard Linux utilities are already installed, the
+complete MetaHopper workflow requires the following software and databases.
+
+### Software
+
+| Software | Purpose |
+| --- | --- |
+| fastp | Read preprocessing and quality control |
+| MEGAHIT | Metagenomic assembly |
+| Prodigal | Gene prediction |
+| DIAMOND | Protein searches and taxonomic assignment |
+| Tiara | Prokaryotic and eukaryotic sequence classification |
+| phyloFlash | SSU rRNA profiling and assembly |
+| BWA | Read mapping |
+| Bowtie2 | Read mapping and recruitment |
+| Minimap2 | Sequence alignment |
+| SAMtools | Alignment processing |
+| Unicycler | Targeted bin reassembly |
+| CheckM (1.2.3) | Genome quality assessment |
+| Bakta (1.10.3) | Bacterial genome annotation |
+| HMMER | Protein family searches |
+| PathwayGenie (bundled) | Metabolic pathway reconstruction |
+| MAFFT | Multiple sequence alignment |
+| IQ-TREE | Phylogenetic reconstruction |
+
+See [software installation](#2-install-all-tools) for commands and supporting
+dependencies.
+
+### Databases
+
+| Database | Purpose | Setup |
+| --- | --- | --- |
+| NCBI NR | Protein homology searches | Download and build with DIAMOND |
+| NCBI protein accession-to-taxid mapping | Protein taxonomy mapping | Download for NR build |
+| NCBI Taxonomy (taxdump) | Taxonomic classification | Download |
+| SILVA 144 | rRNA profiling | Download preformatted phyloFlash database |
+| CheckM 1 reference database | Genome quality assessment | Download and register |
+| Bakta full database (schema 5) | Genome annotation | Download with Bakta |
+| AMRFinderPlus database | Resistance annotation | Initialized by Bakta downloader |
+| Tiara models | Sequence classification | Bundled with Tiara |
+| PathwayGenie HMM library | Metabolic characterization | Bundled with MetaHopper |
+
+See [database preparation](#3-download-taxonomy-and-build-the-nr-database)
+through step 6 for commands. NR must be built with taxonomy support and is the
+largest storage requirement. The last three resources do not require separate
+manual downloads.
+
 ## 1. Prepare the server
 
 You need Git, wget, tar, gzip, and Conda/Mamba. On a fresh Ubuntu/Debian server,
@@ -47,9 +96,10 @@ Choose the database root **on a large disk** before proceeding. Change this one
 assignment if your databases belong on a shared volume:
 
 ```bash
+export MH_INSTALL_DIR="$HOME/bin/MetaHopper"
 export MH_DB_ROOT="$HOME/databases/metahopper"
 export MH_THREADS=24
-mkdir -p "$MH_DB_ROOT" "$HOME/bin" "$HOME/.config/metahopper"
+mkdir -p "$MH_DB_ROOT" "$(dirname "$MH_INSTALL_DIR")" "$HOME/.config/metahopper"
 df -h "$MH_DB_ROOT"
 ```
 
@@ -67,10 +117,16 @@ minimum is an input check, not a practical recommendation for a large metagenome
 
 ## 2. Install all tools
 
+The GitHub repository name is currently `Metahopper`; the explicit clone
+destination is `MetaHopper` by convention. The checkout can live anywhere:
+change `MH_INSTALL_DIR` before cloning, and keep all bundled files together.
+Use the external site configuration generated below, not the repository\x27s
+historical server-specific configuration.
+
 ```bash
 git clone https://github.com/Middle-Author-Bioinformatics/Metahopper.git \
-  "$HOME/bin/MetaHopper"
-cd "$HOME/bin/MetaHopper"
+  "$MH_INSTALL_DIR"
+cd "$MH_INSTALL_DIR"
 mamba env create -f environment.yml
 mamba install -y -n metahopper-lean --override-channels \
   -c conda-forge -c bioconda matplotlib umap-learn mafft iqtree awscli
@@ -95,9 +151,31 @@ above supply plotting, UMAP, reference-tree tools and AWS CLI. Tiara's trained
 models ship with its package. Keep the complete checkout together, including
 report JavaScript/CSS and `pathwaygenie/`.
 
+## Reuse existing databases (before steps 3–6)
+
+A new software installation does not require new databases. After installing all
+six environments, choose the actual absolute paths below. Change any of these
+assignments to point to an existing compatible database, including on shared
+storage. Keep the defaults for resources you still need to download.
+
+```bash
+export MH_NR="$MH_DB_ROOT/nr/nr.dmnd"
+export MH_TAXDUMP="$MH_DB_ROOT/taxdump"
+export MH_PHYLOFLASH="$MH_DB_ROOT/phyloflash/144"
+export MH_CHECKM="$MH_DB_ROOT/checkm"
+export MH_BAKTA="$MH_DB_ROOT/bakta/db"
+```
+
+Skip the download/build portions of steps 3–6 for databases you already have.
+For missing resources, the download commands below use the default locations;
+leave the corresponding assignments unchanged or update them after downloading.
+Do not rebuild or overwrite a shared database. A fresh CheckM environment must
+still register its existing CheckM 1 database using `checkm data setRoot`.
+
 ## 3. Download taxonomy and build the NR database
 
-Download these NCBI resources together and record the download date. Avoid mixing
+If you already have a taxonomy-enabled DIAMOND NR database and matching taxdump,
+skip this download/build block. Otherwise, download these NCBI resources together and record the download date. Avoid mixing
 a new accession mapping with an older, independently obtained NR snapshot.
 **Each checksum must pass before extraction/building.**
 
@@ -134,7 +212,9 @@ to make room for a replacement build.
 
 ## 4. Download the prepared phyloFlash database
 
-Use the pinned, preformatted SILVA 144 archive. Its version/checksum come from
+If a working phyloFlash database already exists, skip this download and set
+`MH_PHYLOFLASH` to its version directory (for example, 138.1). Otherwise, use
+the pinned, preformatted SILVA 144 archive. Its version/checksum come from
 the [official phyloFlash deposit](https://doi.org/10.5281/zenodo.23525549).
 This avoids a local formatting job; do not use the obsolete
 `phyloFlash_makedb.pl --remote` recipe.
@@ -162,7 +242,12 @@ cd "$MH_DB_ROOT/checkm"
 wget -c https://zenodo.org/records/7401545/files/checkm_data_2015_01_16.tar.gz
 echo '631012fa598c43fdeb88c619ad282c4d  checkm_data_2015_01_16.tar.gz' | md5sum -c -
 tar -xzf checkm_data_2015_01_16.tar.gz
-conda run -n checkm_env checkm data setRoot "$MH_DB_ROOT/checkm"
+```
+
+Register the existing or newly downloaded database in the fresh environment:
+
+```bash
+conda run -n checkm_env checkm data setRoot "$MH_CHECKM"
 ```
 
 The checksum is from the [official CheckM v1 reference deposit](https://doi.org/10.5281/zenodo.7401545).
@@ -172,7 +257,9 @@ must be writable during registration.
 
 ## 6. Download the full Bakta database
 
-Run the downloader **inside the pinned Bakta environment** so it chooses a
+If you already have a full schema-5 Bakta database compatible with 1.10.3,
+skip the download and set `MH_BAKTA` to the existing database directory.
+Otherwise, run the downloader **inside the pinned Bakta environment** so it chooses a
 compatible schema-5 database, checks the download, extracts it, and initializes
 its AMRFinderPlus database. Do not substitute a newer-schema database manually.
 
@@ -180,9 +267,14 @@ its AMRFinderPlus database. Do not substitute a newer-schema database manually.
 mkdir -p "$MH_DB_ROOT/bakta"
 conda run --no-capture-output -n bakta_env bakta_db download \
   --output "$MH_DB_ROOT/bakta" --type full
+```
+
+Check the chosen database whether reused or newly downloaded:
+
+```bash
 conda run -n bakta_env python -c \
   'import sys; from pathlib import Path; from bakta.db import check; print(check(Path(sys.argv[1])))' \
-  "$MH_DB_ROOT/bakta/db"
+  "$MH_BAKTA"
 ```
 
 The full directory is `bakta/db`. This uses the
@@ -190,9 +282,18 @@ The full directory is `bakta/db`. This uses the
 which selects databases compatible with that executable.
 
 No separate download is needed for PathwayGenie: its curated HMM libraries,
-metadata and rules are bundled in `$HOME/bin/MetaHopper/pathwaygenie/`.
+metadata and rules are bundled in `$MH_INSTALL_DIR/pathwaygenie/`.
 
 ## 7. Write the configuration and verify the installation
+
+Confirm the selected NR opens with the newly installed DIAMOND. `dbinfo` alone
+is not proof of taxonomy support: confirm its build provenance and test a known
+matching protein with `diamond blastp --outfmt 6 qseqid sseqid staxids` (including
+the usual query, database and output arguments). Require usable nonzero taxids.
+
+```bash
+diamond dbinfo --db "$MH_NR"
+```
 
 This creates a new site configuration with all tool launchers and absolute
 database paths. It refuses to overwrite an existing file. Keep it outside Git.
@@ -202,7 +303,8 @@ python - <<'PY'
 import json, os
 from pathlib import Path
 
-root = Path(os.environ['MH_DB_ROOT']).expanduser().resolve()
+def db_path(variable):
+    return str(Path(os.environ[variable]).expanduser().resolve(strict=True))
 environments = {
     'tiara': 'mh-tiara',
     'phyloFlash.pl': 'mh-phyloflash',
@@ -211,10 +313,10 @@ environments = {
     'bakta': 'bakta_env',
 }
 config = {
-    'diamond_db': str(root / 'nr/nr.dmnd'),
-    'taxdump': str(root / 'taxdump'),
-    'phyloflash_db': str(root / 'phyloflash/144'),
-    'bakta_db': str(root / 'bakta/db'),
+    'diamond_db': db_path('MH_NR'),
+    'taxdump': db_path('MH_TAXDUMP'),
+    'phyloflash_db': db_path('MH_PHYLOFLASH'),
+    'bakta_db': db_path('MH_BAKTA'),
     'diamond_args': ['--evalue', '1e-5', '--max-target-seqs', '25'],
     'bakta_args': ['--skip-plot'],
     'tools': {
@@ -222,6 +324,14 @@ config = {
         for tool, env in environments.items()
     },
 }
+for name in ('nodes.dmp', 'names.dmp'):
+    if not (Path(config['taxdump']) / name).is_file():
+        raise SystemExit(f'Missing taxonomy file: {name}')
+if not Path(config['diamond_db']).is_file():
+    raise SystemExit('DIAMOND database must be a file')
+for key in ('phyloflash_db', 'bakta_db'):
+    if not Path(config[key]).is_dir():
+        raise SystemExit(f'{key} must be a directory')
 path = Path.home() / '.config/metahopper/config.json'
 path.parent.mkdir(parents=True, exist_ok=True)
 with path.open('x') as handle:
@@ -230,7 +340,7 @@ with path.open('x') as handle:
 print(path)
 PY
 
-cd "$HOME/bin/MetaHopper"
+cd "$MH_INSTALL_DIR"
 python MetaHopper.py --version
 python -c 'import numpy, sklearn, pysam, matplotlib, umap; print("Python dependencies OK")'
 python - <<'PY'
@@ -261,7 +371,7 @@ mkdir -p "$HOME/.config/metahopper/installed-environments"
 for env in metahopper-lean mh-tiara mh-phyloflash unicycler_env checkm_env bakta_env; do
   conda list -n "$env" --explicit > "$HOME/.config/metahopper/installed-environments/$env.txt"
 done
-git -C "$HOME/bin/MetaHopper" rev-parse HEAD > "$HOME/.config/metahopper/installed-environments/commit.txt"
+git -C "$MH_INSTALL_DIR" rev-parse HEAD > "$HOME/.config/metahopper/installed-environments/commit.txt"
 ```
 
 ## 8. Run a sample
@@ -271,7 +381,7 @@ through the configuration:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/MetaHopper.py" \
+python "$MH_INSTALL_DIR/MetaHopper.py" \
   -1 /data/reads/sample_R1.fastq.gz -2 /data/reads/sample_R2.fastq.gz \
   -c "$HOME/.config/metahopper/config.json" -o /data/project/Sample01 \
   -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
@@ -291,9 +401,12 @@ if enabled; installing the software makes no API request.
 
 ## Update an existing server
 
+Set `MH_INSTALL_DIR` to your existing checkout (the following is the default).
+
 ```bash
-git -C "$HOME/bin/MetaHopper" status --short
-git -C "$HOME/bin/MetaHopper" pull --ff-only
+export MH_INSTALL_DIR="$HOME/bin/MetaHopper"
+git -C "$MH_INSTALL_DIR" status --short
+git -C "$MH_INSTALL_DIR" pull --ff-only
 ```
 
 Do not routinely recreate working environments, redownload databases, or
