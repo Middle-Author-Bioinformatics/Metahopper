@@ -20,11 +20,12 @@ no hosted documentation URL is assumed yet.
 
 | Task | Guide |
 | --- | --- |
-| Install the pipeline and optional tools | [Installation](docs/installation.md) |
+| Install all tools and download every database | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
 | Understand outputs and evidence | [Results](docs/results.md) |
 | Explore bins, annotations and downloads | [Report guide](docs/viewer.md) |
+| Share HTML, graphs and sequences offline | [Portable sharing](docs/sharing.md) |
 | Review graph coverage and export nodes | [Assembly graphs](docs/graphs.md) |
 | Annotate bacterial bins | [Bakta](docs/annotation.md) |
 | Assess HMM pathway evidence | [PathwayGenie](docs/pathways.md) |
@@ -35,44 +36,31 @@ no hosted documentation URL is assumed yet.
 
 ## Install
 
-With Conda/Mamba and Git installed:
+Follow the eight numbered tasks in the [full installation guide](docs/installation.md).
+It covers the server prerequisites, **all** tool environments, taxonomy-enabled
+DIAMOND NR, NCBI taxdump, phyloFlash/SILVA, CheckM 1, the full Bakta database,
+configuration and verification. PathwayGenie's HMM panel is bundled.
 
-```bash
-mkdir -p "$HOME/bin"
-git clone https://github.com/Middle-Author-Bioinformatics/Metahopper.git \
-  "$HOME/bin/MetaHopper"
-cd "$HOME/bin/MetaHopper"
-mamba env create -f environment.yml
-conda activate metahopper-lean
-python MetaHopper.py --version
-```
-
-Keep the complete checkout together, including report JavaScript/CSS and the
-bundled `pathwaygenie/` HMM panel. Prepare a taxonomy-enabled DIAMOND NR database
-and NCBI taxdump, then create a [site configuration](docs/configuration.md)
-outside the checkout. Do not overwrite an existing working `config.json`.
-
-The base environment supports the reduced workflow below. **Default** Tiara,
-phyloFlash and Unicycler stages require the additional environments in the
-[installation guide](docs/installation.md#optional-environments).
-CheckM and Bakta require their own tools/databases. There is no pip package or
-active one-command installer; `depracated/` contains historical recipes.
+Install everything once; choose analyses per sample. Separate environments avoid
+dependency conflicts. Keep the complete checkout together, including report
+JavaScript/CSS and `pathwaygenie/`. Keep your site configuration outside Git and
+preserve existing working databases when updating the code.
 
 ## Run
 
-A reduced paired-read analysis using the base environment:
+A full paired-read analysis after completing installation:
 
 ```bash
 python MetaHopper.py \
   -1 sample_R1.fastq.gz -2 sample_R2.fastq.gz \
-  -c /data/config/metahopper.json -o /data/project/Sample01 \
+  -c "$HOME/.config/metahopper/config.json" -o /data/project/Sample01 \
   -t 24 --memory 128 \
-  --prefilter none --skip-phyloflash --skip-reassembly --inspect off
+  --checkm --annotate bakta --pathways pathwaygenie
 ```
 
-For the default analysis, omit the disabling flags after preparing the optional
-tools. Add `--checkm`, `--annotate bakta`, or `--pathways pathwaygenie` to enable
-those analyses. They are off by default in the main CLI. Supply an existing
+This retains the default Tiara, phyloFlash, reassembly and inspection stages, and
+enables CheckM, Bakta and PathwayGenie with explicit flags. Installing those tools
+does not enable their stages automatically. Supply an existing
 assembly with `--assembly assembly.fasta`, and its matching GFA1 with
 `--assembly-graph assembly.gfa` (gzip is supported). **Reads are still required.**
 
