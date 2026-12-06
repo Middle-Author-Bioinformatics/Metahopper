@@ -1,6 +1,6 @@
 site_name: MetaHopper 1.226
 site_description: Installation, analysis, results and server operations for MetaHopper
-repo_url: https://github.com/Middle-Author-Bioinformatics/Metahopper
+repo_url: https://github.com/Middle-Author-Bioinformatics/MetaHopper
 edit_uri: edit/main/docs/
 theme:
   name: readthedocs
