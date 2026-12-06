@@ -11,6 +11,7 @@ standard library. External analyses need their configured tools/databases.
 | --- | --- |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
 | `python metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
+| `python metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets; default compressed ceiling 1000 MB |
 | `python metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
 | `python metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
 | `python metahopper_pathways.py check` | Validate bundled HMM panel and executables |
@@ -46,6 +47,15 @@ for behavior beyond the parser.
 | `--force-overwrite` | `False` | Rerun enabled stages, ignoring successful checkpoints and per-bin caches |
 | `-t`, `--threads` | `16` |  |
 | `--memory` | `64` | GB |
+
+### Read QC and retention
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--qc-min-length` | `50` | Minimum retained read/merged-fragment length in bp |
+| `--no-merge-reads` | `False` | Disable overlap merging; passing orphans remain retained |
+
+See [read QC](read-qc.md) for stream accounting and compatibility with old runs.
 
 ### Contigs and prefilter
 
@@ -90,6 +100,9 @@ for behavior beyond the parser.
 | `--mode` | `bold` |  Choices: bold, normal, conservative. |
 | `--min-retained` | `0.95` |  |
 | `--max-length-inflation` | `1.25` |  |
+| `--bounded-kmer-walk BIN` | `[]` | Explicit small named bin; experimental and off by default; repeat for up to three bins |
+| `--walk-rounds` | `1` | 1 or 2 bounded recruitment rounds |
+| `--walk-timeout` | `120` | Shared time budget in seconds; at most 1800 |
 
 ### Binarena and report
 
@@ -106,6 +119,8 @@ for behavior beyond the parser.
 | `--references` | `None` | Reference-genome folder for inspection trees |
 | `--report-max-points` | `25000` |  |
 | `--skip-report` | `False` |  |
+| `--skip-portable` | `False` | Skip the results-only ZIP |
+| `--portable-max-mb` | `1000` | Maximum measured compressed archive size in decimal MB |
 | `--skip-phyloflash` | `False` |  |
 | `--checkm` | `False` | Run CheckM on final bins (off by default; the batch wrapper enables it) |
 

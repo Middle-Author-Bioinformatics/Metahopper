@@ -398,6 +398,7 @@ class Pools:
     def __init__(self, directory, max_open=64):
         self.directory = Path(directory); self.directory.mkdir(parents=True, exist_ok=True)
         self.writers = BufferedWriters(compress=True); self.counts = Counter(); self.bases = Counter()
+        self.suffix_counts = defaultdict(Counter)
 
     def write(self, bid, suffix, record):
         seq, qual = record.get_forward_sequence(), record.get_forward_qualities()
@@ -406,6 +407,7 @@ class Pools:
         self.writers.write(self.directory / f'{bid}.{suffix}.fq.gz',
                            f'@{record.query_name}\n{seq}\n+\n{_qualstring(qual)}\n')
         self.counts[bid] += 1; self.bases[bid] += len(seq)
+        self.suffix_counts[bid][suffix] += 1
 
     def close(self):
         self.writers.flush_all()
@@ -420,7 +422,9 @@ def downsample_pool(directory, bid, suffixes, fraction, seed=17):
         with gzip.open(src, 'rt') as fi, gzip.open(tmp, 'wt', compresslevel=1) as fo:
             for header in fi:
                 block = header + fi.readline() + fi.readline() + fi.readline()
-                if zlib.crc32(header.split()[0].encode(), seed) < cutoff:
+                key = header.split()[0]
+                if key.endswith(('/1', '/2')): key = key[:-2]
+                if zlib.crc32(key.encode(), seed) < cutoff:
                     fo.write(block); kept += 1
         tmp.replace(src)
     return kept // len(suffixes)
@@ -463,40 +467,50 @@ def stream_mapping(runner, reference, reads, threads, logname, strict=False, con
     import pysam
     if not keep_index or not Path(str(reference)+'.bwt').exists():
         runner.run('bwa', ['index', reference], logname+'_index')
-    args = ['mem','-t',str(threads)]
-    if strict: args += ['-k','50','-B','10','-O','10','-T','90']
-    args += [str(reference)] + list(map(str, reads))
-    cmd = runner.command('bwa', args)
-    runner.record(cmd)
+    from metahopper_reads import read_set
+    dataset = read_set(reads)
     bases, counts = Counter(), Counter()
-    log = runner.logdir / (logname+'.log')
-    with open(log, 'wb') as err:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, env=runner.env)
-        try:
-            with pysam.AlignmentFile(proc.stdout, 'r', check_sq=True) as sam:
-                lengths = dict(zip(sam.references, sam.lengths))
-                if breadth:
-                    offset, total = {}, 0
-                    for name in sam.references: offset[name] = total; total += lengths[name]
-                    covered = bytearray(total); ones = memoryview(b'\x01' * max(lengths.values(), default=1))
-                for _, group in itertools.groupby(sam, lambda r: r.query_name):
-                    records = list(group)
-                    for r in records:
-                        if not (r.is_unmapped or r.is_secondary or r.is_supplementary) and r.mapping_quality >= 10:
-                            bases[r.reference_name] += sum(n for op,n in (r.cigartuples or []) if op in (0,7,8))
-                            if breadth:
-                                a = offset[r.reference_name] + r.reference_start; b = offset[r.reference_name] + r.reference_end
-                                covered[a:b] = ones[:b-a]
-                    if pools: counts[route_group(records, len(reads)==2, contig_bins, pools)] += 1
-            code = proc.wait()
-            if code: raise RuntimeError(f'BWA failed ({code}); see {log}')
-        except BaseException:
-            proc.kill(); proc.wait(); raise
-        finally:
-            if pools: pools.close()
-            if not keep_index:
-                for suffix in ('.amb','.ann','.bwt','.pac','.sa'):
-                    Path(str(reference)+suffix).unlink(missing_ok=True)
+    lengths, covered, offset, total = {}, None, {}, 0
+    try:
+        for lane_index, lane in enumerate(dataset.lanes):
+            args = ['mem', '-t', str(threads)]
+            if strict: args += ['-k', '50', '-B', '10', '-O', '10', '-T', '90']
+            args += [str(reference)] + list(map(str, lane))
+            cmd = runner.command('bwa', args)
+            runner.record(cmd)
+            log = runner.logdir / (logname + ('' if len(dataset.lanes) == 1 else '_lane' + str(lane_index + 1)) + '.log')
+            with open(log, 'wb') as err:
+                proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=err, env=runner.env)
+                try:
+                    with pysam.AlignmentFile(proc.stdout, 'r', check_sq=True) as sam:
+                        observed = dict(zip(sam.references, sam.lengths))
+                        if lengths and observed != lengths:
+                            raise RuntimeError('Reference lengths changed between read streams')
+                        lengths = observed
+                        if breadth and covered is None:
+                            for name in sam.references: offset[name] = total; total += lengths[name]
+                            covered = bytearray(total)
+                            ones = memoryview(b'\x01' * max(lengths.values(), default=1))
+                        for _, group in itertools.groupby(sam, lambda r: r.query_name):
+                            records = list(group)
+                            for r in records:
+                                if not (r.is_unmapped or r.is_secondary or r.is_supplementary) and r.mapping_quality >= 10:
+                                    bases[r.reference_name] += sum(n for op,n in (r.cigartuples or []) if op in (0,7,8))
+                                    if breadth:
+                                        a = offset[r.reference_name] + r.reference_start; b = offset[r.reference_name] + r.reference_end
+                                        covered[a:b] = ones[:b-a]
+                            if pools: counts[route_group(records, len(lane) == 2, contig_bins, pools)] += 1
+                    code = proc.wait()
+                    if code: raise RuntimeError(f'BWA failed ({code}); see {log}')
+                except BaseException:
+                    proc.kill(); proc.wait(); raise
+                finally:
+                    proc.stdout.close()
+    finally:
+        if pools: pools.close()
+        if not keep_index:
+            for suffix in ('.amb','.ann','.bwt','.pac','.sa'):
+                Path(str(reference)+suffix).unlink(missing_ok=True)
     depth = {c: bases[c]/l for c,l in lengths.items()}
     if not breadth: return depth, dict(counts)
     import numpy as np

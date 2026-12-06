@@ -5,6 +5,14 @@ from pathlib import Path
 import tempfile
 
 
+def file_sha256(path):
+    result = hashlib.sha256()
+    with Path(path).open('rb') as handle:
+        for chunk in iter(lambda: handle.read(4 * 1024 * 1024), b''):
+            result.update(chunk)
+    return result.hexdigest()
+
+
 def run_files(root, stage):
     root = Path(root).resolve()
     output = root / 'report_support'

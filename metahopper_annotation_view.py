@@ -161,7 +161,7 @@ def collect_features(layout, rows):
 
 
 def render_browser(data):
-    script = Path(__file__).with_name('metahopper_annotation_browser.js').read_text(encoding='utf-8')
+    script = Path(__file__).with_name('metahopper_sequence_actions.js').read_text(encoding='utf-8') + Path(__file__).with_name('metahopper_annotation_browser.js').read_text(encoding='utf-8')
     return ('<style>' + FIGURE_CSS + BROWSER_CSS + '</style>' + BROWSER_HTML
             + json_script('annotation-feature-data', data) + '<script>' + CHART_JS + script + '</script>')
 
@@ -214,6 +214,8 @@ BROWSER_HTML = '''
  <dl id="annotation-detail-fields"></dl>
  <div class="annotation-actions"><button type="button" id="annotation-detail-protein">Download protein FASTA</button><button type="button" id="annotation-detail-gene">Download gene FASTA</button></div>
  <h2>Predicted protein sequence</h2><pre class="sequence-preview" id="annotation-detail-aa"></pre>
+ <div class="annotation-actions"><button type="button" id="annotation-detail-aa-copy">Copy protein</button><button type="button" id="annotation-detail-aa-blast" title="Send this sequence to the NCBI BLAST search form">BLASTP ↗</button><span id="annotation-detail-aa-status" role="status"></span></div>
  <h2>Nucleotide sequence</h2><pre class="sequence-preview" id="annotation-detail-nt"></pre>
+ <div class="annotation-actions"><button type="button" id="annotation-detail-nt-copy">Copy nucleotide</button><button type="button" id="annotation-detail-nt-blast" title="Send this sequence to the NCBI BLAST search form">BLASTN ↗</button><span id="annotation-detail-nt-status" role="status"></span></div>
 </dialog>
 '''

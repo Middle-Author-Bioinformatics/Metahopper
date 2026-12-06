@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MetaHopper 1.224: taxonomy partitions, assembly-graph review and optional functional annotation.
+"""MetaHopper 1.225: taxonomy partitions, assembly-graph review and optional functional annotation.
 
 Workflow
   1  phyloFlash SSU survey                     (context only)
@@ -14,11 +14,11 @@ Workflow
  10  consolidated final assembly, inherited taxonomy, final bins/BinaRena, optional CheckM
  11  optional inspection and a three-tab interactive HTML report
 
-No coverage/GC/k-mer splitting or recruitment is done: composition is exported to BinaRena
-for manual curation.
+Composition is exported to BinaRena for manual curation, without automatic composition
+splitting. Bounded end-k-mer read recruitment is experimental and explicitly opt-in.
 """
 from __future__ import annotations
-import argparse, contextlib, csv, gzip, json, os, shutil, signal, subprocess, sys, time, zlib
+import argparse, contextlib, csv, gzip, json, math, os, shutil, signal, subprocess, sys, time, zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -29,8 +29,9 @@ sys.path.insert(0, str(HERE))
 from core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
 import taxbin as tb  # noqa: E402
 from metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
+from metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
 
-VERSION = '1.224'
+VERSION = '1.225'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
 DEFAULT_DIAMOND_ARGS = ['--evalue', '1e-5', '--max-target-seqs', '25']
 
@@ -100,7 +101,7 @@ def checkpoint_context(args, config):
     return {
         'dbinfo': {'database': fingerprint(config.get('diamond_db')), 'tool': tool('diamond')},
         'phyloflash': {'database': fingerprint(config.get('phyloflash_db')), 'tool': tool('phyloFlash.pl')},
-        'qc': {'tool': tool('fastp')},
+        'qc': dict(options('qc_min_length', 'no_merge_reads'), tool=tool('fastp'), retention_schema=2),
         'assembly': dict(options('min_contig_len'), tool=tool('megahit') if not args.assembly else None),
         'preliminary_prodigal': {'tool': tool('prodigal')},
         'tiara': dict(options('min_contig_len'), tool=tool('tiara')),
@@ -108,10 +109,10 @@ def checkpoint_context(args, config):
                                     database=fingerprint(config.get('diamond_db')),
                                     arguments=config.get('diamond_args', DEFAULT_DIAMOND_ARGS), tool=tool('diamond')),
         'preliminary_votes': vote,
-        'mapping': dict(partitions, tool=tool('bwa')),
+        'mapping': dict(partitions, **options('bounded_kmer_walk', 'walk_rounds', 'walk_timeout'), tool=tool('bwa'), read_stream_schema=2),
         'preliminary_bins': dict(partitions, **ordination),
         'reassembly': dict(partitions, **options('min_contig_len', 'target_coverage', 'mode',
-                                               'min_retained', 'max_length_inflation'),
+                                               'min_retained', 'max_length_inflation', 'bounded_kmer_walk', 'walk_rounds', 'walk_timeout'),
                             unicycler=tool('unicycler'), minimap2=tool('minimap2'),
                             raw_reads=[fingerprint(args.read1), fingerprint(args.read2)]),
         'final': dict(partitions, **ordination, bwa=tool('bwa'), prodigal=tool('prodigal')),
@@ -142,14 +143,15 @@ def audit_reuse(args, config, out):
     ck = Checkpoints.read_only(out, force=getattr(args, 'force_overwrite', False),
                                contexts=checkpoint_context(args, config), previous_contexts=previous_contexts)
     qdir = out / 'qc'
-    reads = [qdir / 'qc.R1.fq.gz'] + ([qdir / 'qc.R2.fq.gz'] if args.read2 else [])
+    qc_outputs = qc_paths(out, bool(args.read2))
+    reads = list(load_qc(out)) if (qdir / 'read_manifest.json').is_file() else [qdir / 'qc.R1.fq.gz'] + ([qdir / 'qc.R2.fq.gz', qdir / 'qc.single.fq.gz'] if args.read2 else [])
     assembly = out / ('assembly/preliminary_contigs.fasta' if args.assembly else 'megahit/final.contigs.fa')
     assembly_outputs = [assembly]
     if getattr(args, 'assembly_graph', None):
         suffix = '.gfa.gz' if str(args.assembly_graph).endswith('.gz') else '.gfa'
         assembly_outputs.append(out / 'assembly' / ('preliminary_graph' + suffix))
     cdir = out / 'classification'
-    specs = [('qc', [args.read1, args.read2], reads + [qdir / 'fastp.json', qdir / 'fastp.html'], []),
+    specs = [('qc', [args.read1, args.read2], qc_outputs, []),
              ('assembly', ([args.assembly] if args.assembly else reads) + [getattr(args, 'assembly_graph', None)],
               assembly_outputs, [] if args.assembly else ['qc']),
              ('preliminary_prodigal', [assembly], [cdir / 'orfs.faa', cdir / 'orfs.gff'], ['assembly'])]
@@ -438,6 +440,7 @@ def validate(args, config):
     if not (HERE / 'metahopper_report.py').is_file() and not args.skip_report:
         raise ValueError('metahopper_report.py must sit next to metahopper.py (or use --skip-report)')
     if args.threads < 1 or args.memory < 4: raise ValueError('Use at least 1 thread and 4 GB memory.')
+    if getattr(args, 'qc_min_length', 50) < 30: raise ValueError('--qc-min-length must be at least 30 bp')
     if getattr(args, 'annotate', None) == 'bakta':
         from metahopper_annotate import validate_config
         validate_config(config)
@@ -489,17 +492,24 @@ def stage_phyloflash(runner, args, config, out, ck):
 
 def stage_qc(runner, args, out, ck):
     qdir = out / 'qc'; qc1, qc2 = qdir / 'qc.R1.fq.gz', qdir / 'qc.R2.fq.gz'
-    reads = [qc1] + ([qc2] if args.read2 else [])
-    outputs = reads + [qdir / 'fastp.json', qdir / 'fastp.html']
+    outputs = qc_paths(out, bool(args.read2))
     if ck.get('qc', inputs=[args.read1, args.read2], required=outputs,
-              legacy_path=out / 'logs/previous_run.json'): return reads
-    note('2    Read QC (fastp)')
+              legacy_path=out / 'logs/previous_run.json'): return load_qc(out)
+    note('2    Read QC (fastp): retain pairs, merged fragments and passing orphans')
     qdir.mkdir(exist_ok=True)
     cmd = ['-i', args.read1, '-o', qc1, '--thread', min(args.threads, 16), '--qualified_quality_phred', '20',
-           '--unqualified_percent_limit', '40', '--length_required', '75', '--cut_right', '--cut_right_mean_quality', '20',
+           '--unqualified_percent_limit', '40', '--length_required', str(getattr(args, 'qc_min_length', 50)), '--cut_right', '--cut_right_mean_quality', '20',
            '--json', qdir / 'fastp.json', '--html', qdir / 'fastp.html']
-    if args.read2: cmd += ['-I', args.read2, '-O', qc2, '--detect_adapter_for_pe']
+    if args.read2:
+        for path in outputs:
+            path.unlink(missing_ok=True)
+        cmd += ['-I', args.read2, '-O', qc2, '--detect_adapter_for_pe',
+                '--unpaired1', qdir / 'qc.orphan.R1.fq.gz', '--unpaired2', qdir / 'qc.orphan.R2.fq.gz']
+        if not getattr(args, 'no_merge_reads', False):
+            cmd += ['--merge', '--merged_out', qdir / 'qc.merged.fq.gz',
+                    '--overlap_len_require', '30', '--overlap_diff_limit', '5', '--overlap_diff_percent_limit', '10']
     runner.run('fastp', cmd, 'fastp')
+    reads = finish_qc(out, bool(args.read2))
     ck.done('qc', outputs)
     return reads
 
@@ -547,7 +557,9 @@ def stage_assembly(runner, args, out, reads, ck):
         note('3    Preliminary assembly (MEGAHIT)')
         mdir = out / 'work' / 'megahit'
         if mdir.exists(): shutil.rmtree(mdir)
-        cmd = ['-1', reads[0], '-2', reads[1]] if len(reads) == 2 else ['-r', reads[0]]
+        dataset = read_set(reads)
+        cmd = (['-1', dataset.paired[0], '-2', dataset.paired[1]] if dataset.paired else [])
+        if dataset.singles: cmd += ['-r', ','.join(map(str, dataset.singles))]
         runner.run('megahit', cmd + ['-o', mdir, '-t', args.threads, '-m', args.memory * 1024 ** 3,
                                      '--min-contig-len', args.min_contig_len], 'megahit')
         source = mdir / 'final.contigs.fa'
@@ -775,11 +787,11 @@ def run_pipeline(args, config, out):
             # Completed candidates have deliberately discarded their read pools.
             # Only regenerate mapping when an unfinished candidate needs a missing pool.
             pc = json.loads(poolfile.read_text())
-            suffixes = ['R1', 'R2'] if args.read2 else ['SE']
             missing = [name for name, e in eligible.items() if not e['skip']
                        and not cached_reassembly(ck, out, R, name, e, seqs, assembly)
                        and pc.get('counts', {}).get(name, 0) > 0
-                       and any(not (pool.directory / f'{name}.{suffix}.fq.gz').is_file() for suffix in suffixes)]
+                       and any(count and not (pool.directory / f'{name}.{suffix}.fq.gz').is_file()
+                               for suffix, count in pc.get('suffix_counts', {}).get(name, dict(R1=1, R2=1) if args.read2 else dict(SE=1)).items())]
             if missing:
                 ck.start('mapping', 'Regenerating missing read pools for unfinished bins')
                 cpt = None
@@ -790,7 +802,9 @@ def run_pipeline(args, config, out):
                 for line in f:
                     c, d, b = line.rstrip('\n').split('\t'); cov[c] = float(d); breadth[c] = float(b)
             pc = json.loads(poolfile.read_text()) if poolfile.exists() else {}
-            if pool: pool.counts.update(pc.get('counts', {})); pool.bases.update(pc.get('bases', {}))
+            if pool:
+                pool.counts.update(pc.get('counts', {})); pool.bases.update(pc.get('bases', {}))
+                for name, values in pc.get('suffix_counts', {}).items(): pool.suffix_counts[name].update(values)
             routing = pc.get('routing', {})
         else:
             note(f'7    Stringent BWA mapping of all QC reads: coverage + read pools for {len(set(contig_bins.values()))} bins')
@@ -799,10 +813,18 @@ def run_pipeline(args, config, out):
                 for path in (out / 'reassembly' / R).glob('*/downsampled.json'): path.unlink()
             cov, routing, breadth = stream_mapping(runner, assembly, reads, args.threads, 'mapping', strict=True,
                                                    contig_bins=contig_bins, pools=pool, breadth=True)
+            if getattr(args, 'bounded_kmer_walk', None):
+                if not pool: raise ValueError('Bounded walk requires competitive seed read pools')
+                from metahopper_recruit import bounded_walk
+                note('     Experimental bounded end-k-mer recruitment for explicitly selected bins')
+                bounded_walk(reads, pool, eligible, seqs, args.bounded_kmer_walk,
+                             out / 'reassembly' / R / 'bounded_walk.json',
+                             rounds=args.walk_rounds, timeout=args.walk_timeout)
             write_if_changed(covfile, 'contig\tmean_depth\tcovered_fraction\n' + ''.join(
                 f'{c}\t{cov.get(c, 0.0)}\t{breadth.get(c, 0.0)}\n' for c in ids))
             write_if_changed(poolfile, json.dumps(dict(counts=dict(pool.counts) if pool else {},
-                                                       bases=dict(pool.bases) if pool else {}, routing=routing), sort_keys=True))
+                                                       bases=dict(pool.bases) if pool else {},
+                                                       suffix_counts={n:dict(v) for n,v in pool.suffix_counts.items()} if pool else {}, routing=routing), sort_keys=True))
             ck.done('mapping', [covfile, poolfile])
         write_classification(out / 'classification' / 'contig_classification.tsv', ids, seqs, calls, cov, breadth,
                              coding, orfs, hits_n, pre, excluded_kingdom, prefilter_excluded)
@@ -882,6 +904,15 @@ def run_pipeline(args, config, out):
         ck.finish('failed' if manifest['status'] == 'failed' else 'completed_with_warnings' if warnings or failed else 'completed')
         if warnings: (out / 'logs' / 'warnings.txt').write_text('\n'.join(warnings) + '\n')
     for w in warnings: note('WARNING: ' + w)
+    if not args.skip_report and not getattr(args, 'skip_portable', False) and (out / 'metahopper_report.html').is_file():
+        try:
+            from metahopper_package import create_package
+            create_package(out, max_bytes=int(getattr(args, 'portable_max_mb', 1000) * 1e6), log=note)
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            message = 'Portable package not created: ' + str(exc) + '; HTML and scientific outputs retained. See portable_package.json.'
+            warnings.append(message); manifest['warnings'] = warnings
+            atomic_json(out / 'run.json', manifest); ck.finish('completed_with_warnings')
+            note('WARNING: ' + message)
     note(f'Done in {(time.time() - t0) / 3600:.2f} h: {out}')
 
 
@@ -925,6 +956,12 @@ def cached_reassembly(ck, out, rank, name, entry, seqs, assembly):
     return ck.peek(f'reassembly__{rank}__{name}', **reassembly_cache_args(out, rank, name, entry, seqs, assembly))
 
 
+def pool_suffix_counts(pool, name, paired):
+    if not pool: return {}
+    return dict(pool.suffix_counts.get(name) or (dict(R1=pool.counts[name] // 2, R2=pool.counts[name] // 2)
+                                                if paired else dict(SE=pool.counts[name])))
+
+
 def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, warnings, ck, assembly):
     note(f'9    Unicycler reassembly at {R} rank (one bin at a time)')
     rroot = out / 'reassembly' / R; rroot.mkdir(parents=True, exist_ok=True)
@@ -949,25 +986,44 @@ def stage_reassembly(runner, args, out, R, eligible, groups, seqs, pool, cov, wa
                    total_length_before_bp=before['total_length_bp'], N50_before=before['N50'],
                    contigs_after='', total_length_after_bp='', N50_after='', original_sequence_retained='',
                    recovered_fraction='', marker_check='not evaluated', extension_rounds=0,
-                   seed_templates=(pool.counts.get(name, 0) // (2 if args.read2 else 1)) if pool else 0, accepted_templates='',
+                   seed_templates=sum(v for s,v in pool_suffix_counts(pool, name, bool(args.read2)).items() if s != 'R2'), accepted_templates='',
                    recruitment_seconds='', assembly_seconds='', polish_seconds='', polish_outcome='not_run', reason='')
+        audit = rroot / 'bounded_walk.json'
+        if getattr(args, 'bounded_kmer_walk', None) and audit.is_file():
+            walk = json.loads(audit.read_text()); entry = walk.get('bins', {}).get(name, {})
+            row['extension_rounds'] = entry.get('rounds', 0)
+            row['seed_templates'] = entry.get('seed_templates', row['seed_templates'])
+            row['walk_added_templates'] = entry.get('added_templates', 0)
+            row['walk_added_bases'] = entry.get('added_bases', 0)
+            row['walk_stop_reason'] = entry.get('stop_reason', 'not_requested')
+            row['recruitment_seconds'] = walk.get('elapsed_seconds', 0)
         note(f'  {i}/{len(order)} {name}: {before["total_length_bp"] / 1e6:.2f} Mbp, {before["num_contigs"]:,} contigs')
         t = time.time(); udir = out / 'work' / f'unicycler_{name}'
         try:
             if e['skip']: raise ValueError('skipped: ' + e['skip'])
-            if not pool or not pool.counts.get(name): raise ValueError('skipped: no unambiguous recruited read pairs')
-            suffixes = ['R1', 'R2'] if args.read2 else ['SE']
+            if not pool or not pool.counts.get(name): raise ValueError('skipped: no unambiguous recruited reads')
+            suffix_counts = pool_suffix_counts(pool, name, bool(args.read2))
             depth = pool.bases.get(name, 0) / max(1, before['total_length_bp'])
-            templates = pool.counts.get(name, 0) // len(suffixes)
+            templates = sum(v for s,v in suffix_counts.items() if s != 'R2')
             marker = wdir / 'downsampled.json'
-            if marker.is_file(): templates = json.loads(marker.read_text())['templates']
+            if marker.is_file():
+                sampled = json.loads(marker.read_text()); templates = sampled['templates']
+                suffix_counts = sampled.get('suffix_counts', suffix_counts)
             elif args.target_coverage and depth > args.target_coverage:
-                templates = downsample_pool(pool.directory, name, suffixes, args.target_coverage / depth)
-                marker.write_text(json.dumps(dict(templates=templates, depth=depth)))
+                fraction = args.target_coverage / depth
+                if suffix_counts.get('R1'):
+                    kept = downsample_pool(pool.directory, name, ['R1', 'R2'], fraction)
+                    suffix_counts.update(R1=kept, R2=kept)
+                if suffix_counts.get('SE'):
+                    suffix_counts['SE'] = downsample_pool(pool.directory, name, ['SE'], fraction)
+                templates = sum(v for s,v in suffix_counts.items() if s != 'R2')
+                marker.write_text(json.dumps(dict(templates=templates, depth=depth, suffix_counts=suffix_counts)))
                 note(f'     recruited depth ~{depth:,.0f}x -> downsampled to ~{args.target_coverage:g}x ({templates:,} templates)')
             row['accepted_templates'] = templates
             ureads = (['-1', pool.directory / f'{name}.R1.fq.gz', '-2', pool.directory / f'{name}.R2.fq.gz']
-                      if args.read2 else ['-s', pool.directory / f'{name}.SE.fq.gz'])
+                      if suffix_counts.get('R1') else [])
+            if suffix_counts.get('SE'): ureads += ['-s', pool.directory / f'{name}.SE.fq.gz']
+            if not ureads: raise ValueError('skipped: no reads remain after coverage downsampling')
             if udir.exists(): shutil.rmtree(udir)
             runner.run('unicycler', ureads + ['-o', udir, '-t', args.threads, '--mode', args.mode, '--keep', '0',
                                               '--spades_options', f'-m {args.memory}'], f'{name}_unicycler',
@@ -1186,8 +1242,10 @@ def stage_inspect(args, out, R, reads, ck):
     try:
         spec = importlib.util.spec_from_file_location('metahopper_inspect', HERE / 'metahopper_inspect.py')
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+        dataset = read_set(reads)
         result = module.inspect_run(out, mode=args.inspect, references=args.references, threads=args.threads,
-                                    rank=R, assembly=fasm, r1=reads[0], r2=reads[1] if len(reads) > 1 else None,
+                                    rank=R, assembly=fasm, r1=dataset.paired[0] if dataset.paired else None,
+                                    r2=dataset.paired[1] if dataset.paired else None, single_reads=dataset.singles,
                                     assembly_sequences={n: s for n, s in fasta(fasm)},
                                     force=getattr(args, 'force_overwrite', False))
         for issue in result.get('errors', []): note(f'WARNING: inspection: {issue}')
@@ -1254,6 +1312,9 @@ def parse_args(argv=None):
     p.add_argument('--force-overwrite', action='store_true',
                    help='Rerun enabled stages, ignoring successful checkpoints and per-bin caches')
     p.add_argument('-t', '--threads', type=int, default=16); p.add_argument('--memory', type=int, default=64, help='GB')
+    g = p.add_argument_group('read QC and retention')
+    g.add_argument('--qc-min-length', type=int, default=50, help='Minimum passing read/merged-fragment length; quality thresholds are unchanged')
+    g.add_argument('--no-merge-reads', action='store_true', help='Keep all passing pairs unmerged; passing orphans are still retained')
     g = p.add_argument_group('contigs and prefilter')
     g.add_argument('--min-contig-len', type=int, default=1000, help='Contig length filter (bp), preliminary and reassembled')
     g.add_argument('--prefilter', choices=['tiara', 'none'], default='tiara')
@@ -1283,6 +1344,10 @@ def parse_args(argv=None):
     g.add_argument('--max-bin-mbp', type=float, default=20)
     g.add_argument('--target-coverage', type=float, default=200)
     g.add_argument('--reassembly-timeout-h', type=float, default=4)
+    g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN',
+                   help='Experimental: end-seeded exact-k-mer recruitment for an explicit named bin (repeat for up to 3 bins <=5 Mbp); off by default')
+    g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds; adds at most 25% of original pool bases and 10 Mbp per bin')
+    g.add_argument('--walk-timeout', type=float, default=120, help='Shared bounded-walk time budget in seconds (maximum 1800)')
     g.add_argument('--mode', choices=['bold', 'normal', 'conservative'], default='bold')
     g.add_argument('--min-retained', type=float, default=0.95)
     g.add_argument('--max-length-inflation', type=float, default=1.25)
@@ -1300,6 +1365,8 @@ def parse_args(argv=None):
     g.add_argument('--references', type=Path, help='Reference-genome folder for inspection trees')
     g.add_argument('--report-max-points', type=int, default=25000)
     g.add_argument('--skip-report', action='store_true')
+    g.add_argument('--skip-portable', action='store_true', help='Do not create the results-only ZIP after the report')
+    g.add_argument('--portable-max-mb', type=float, default=1000, help='Maximum compressed ZIP size in decimal MB; no assets are silently omitted')
     g.add_argument('--skip-phyloflash', action='store_true')
     g.add_argument('--checkm', action='store_true', help='Run CheckM on final bins (off by default; the batch wrapper enables it)')
     g = p.add_argument_group('per-bin annotation')
@@ -1340,6 +1407,14 @@ def parse_args(argv=None):
             p.error('--ai-summary-config requires --ai-summary')
         if args.assembly_graph and not args.assembly:
             p.error('--assembly-graph requires --assembly with its matching FASTA')
+        if args.bounded_kmer_walk and args.skip_reassembly:
+            p.error('--bounded-kmer-walk requires reassembly')
+        if args.bounded_kmer_walk and not 0 < args.walk_timeout <= 1800:
+            p.error('--walk-timeout must be within (0, 1800] seconds')
+        if args.bounded_kmer_walk and (not .95 <= args.min_retained <= 1 or not 1 <= args.max_length_inflation <= 1.25):
+            p.error('Bounded walking requires --min-retained >=0.95 and --max-length-inflation <=1.25')
+        if not math.isfinite(args.portable_max_mb) or args.portable_max_mb <= 0:
+            p.error('--portable-max-mb must be positive')
         return args
     except (ValueError, RuntimeError, OSError, ImportError) as e:
         p.exit(1, 'ERROR: ' + str(e) + '\n')

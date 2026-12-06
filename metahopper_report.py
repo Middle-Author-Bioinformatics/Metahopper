@@ -701,14 +701,14 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
   var tip = document.getElementById('tip');
   var plotWidth = 1, plotHeight = 520;
   function cloudManifest(){
-    var element=document.getElementById('metahopper-assets');
+    var element=document.getElementById('metahopper-portable-assets')||document.getElementById('metahopper-assets');
     try{return element?JSON.parse(element.textContent):null;}catch(error){return null;}
   }
   var assets=cloudManifest();
-  function hasCloudAsset(path){return !!(assets&&assets.files&&assets.files[path]&&typeof window.metahopperLoadAsset==='function');}
+  function hasCloudAsset(path){assets=cloudManifest()||assets;return !!(assets&&assets.files&&assets.files[path]&&(typeof window.metahopperPortableLoadAsset==='function'||typeof window.metahopperLoadAsset==='function'));}
   function cloudAsset(path){
     if(!hasCloudAsset(path))return Promise.reject(Error('This asset has not been published for this sample.'));
-    return window.metahopperLoadAsset(path);
+    return typeof window.metahopperPortableLoadAsset==='function'?window.metahopperPortableLoadAsset(path):window.metahopperLoadAsset(path);
   }
   var cloudFasta=assets&&assets.fasta?assets.fasta:(DATA.assemblyGraphs&&DATA.assemblyGraphs.stage==='preliminary'?'megahit/final.contigs.fa':'final/assembly/consolidated_contigs.fasta');
 
@@ -937,6 +937,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     legend(cat); status();
   }
   window.__draw = draw;
+  document.addEventListener('metahopper:portable-ready',function(){assets=cloudManifest();if(assets&&assets.fasta)cloudFasta=assets.fasta;draw();});
 
   function fmt(v){
     var a = Math.abs(v);
@@ -1082,18 +1083,25 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     el('scatter-mode').textContent=zoomMode?'Zoom mode: scroll to zoom at the cursor; drag to pan.':'Selection mode: draw a lasso; Shift adds to the selection.';
   };
   el('scatter-fit').onclick=function(){resetScatterZoom();draw();};
+  function zoomScatter(next,fx,fy){
+    if(!view.length)return;
+    next=Math.max(1,Math.min(100,next));var factor=zoomLevel/next;
+    if(next===zoomLevel)return;
+    cancelLasso();
+    var ax=ex[0]+fx*(ex[1]-ex[0]),ay=ey[0]+fy*(ey[1]-ey[0]);
+    var dx=(ex[1]-ex[0])*factor,dy=(ey[1]-ey[0])*factor;
+    zoomBounds={x:[ax-fx*dx,ax+(1-fx)*dx],y:[ay-fy*dy,ay+(1-fy)*dy]};zoomLevel=next;draw();
+  }
+  el('scatter-zoom-in').onclick=function(){zoomScatter(zoomLevel*1.5,.5,.5);};
+  el('scatter-zoom-out').onclick=function(){zoomScatter(zoomLevel/1.5,.5,.5);};
   cv.addEventListener('wheel',function(event){
     if(!zoomMode||!view.length)return;
     var p=pos(event),pw=plotWidth-M.l-M.r,ph=plotHeight-M.t-M.b;
     if(p[0]<M.l||p[0]>plotWidth-M.r||p[1]<M.t||p[1]>plotHeight-M.b)return;
     event.preventDefault();cancelLasso();
     var delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?plotHeight:1);
-    var next=Math.max(1,Math.min(100,zoomLevel*Math.exp(-delta*.002))),factor=zoomLevel/next;
-    if(next===zoomLevel)return;
     var fx=(p[0]-M.l)/pw,fy=1-(p[1]-M.t)/ph;
-    var ax=ex[0]+fx*(ex[1]-ex[0]),ay=ey[0]+fy*(ey[1]-ey[0]);
-    var dx=(ex[1]-ex[0])*factor,dy=(ey[1]-ey[0])*factor;
-    zoomBounds={x:[ax-fx*dx,ax+(1-fx)*dx],y:[ay-fy*dy,ay+(1-fy)*dy]};zoomLevel=next;draw();
+    zoomScatter(zoomLevel*Math.exp(-delta*.002),fx,fy);
   },{passive:false});
   var usePointers='PointerEvent' in window;
   cv.addEventListener(usePointers?'pointerdown':'mousedown',beginLasso);
@@ -1111,7 +1119,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     selected.forEach(function(id){ sub[id] = label; });
     selected.clear(); el('lbl').value = ''; HAY=null; manualCategoryCache=null; draw();
   };
-  el('clr').onclick = function(){ selected.clear(); draw(); };
+  el('clr').onclick = function(){ cancelLasso(); selected.clear(); draw(); };
   el('exp').onclick = function(){
     var bc = catOf('bin');
     var out = ['contig\tsource_bin\tmanual_bin'];
@@ -1236,8 +1244,12 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
 
   el('expfa').onclick = async function(){
     var files = Array.prototype.slice.call(el('fa').files || []), cloudSource=false;
+    if(!files.length&&typeof window.metahopperPortableFile==='function'){
+      var local=window.metahopperPortableFile((cloudManifest()||{}).fasta||cloudFasta);
+      if(local){files=[local];cloudSource=true;}
+    }
     if(!files.length&&hasCloudAsset(cloudFasta)){
-      el('expfa').disabled=true;el('fastat').textContent='Loading this sample’s FASTA from S3…';
+      el('expfa').disabled=true;el('fastat').textContent='Loading this sample’s FASTA…';
       try{var buffer=await cloudAsset(cloudFasta);files=[new File([buffer],'sample_contigs.fasta',{type:'text/plain'})];cloudSource=true;}
       catch(error){el('fastat').textContent='FASTA unavailable: '+error.message;el('expfa').disabled=false;return;}
     }
@@ -1537,6 +1549,9 @@ def render_binarena(scatter):
       <div class="row" style="margin-bottom:8px">
         <button id="scatter-zoom" type="button" aria-pressed="false" title="Toggle scroll zoom and drag to pan"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="2"/></svg> Zoom</button>
         <button id="scatter-fit" type="button">Fit plot</button>
+        <button id="scatter-zoom-in" type="button" aria-label="Zoom in">＋ Zoom in</button>
+        <button id="scatter-zoom-out" type="button" aria-label="Zoom out">− Zoom out</button>
+        <button id="clr" type="button">Clear selection</button>
         <span class="note" id="scatter-mode">Selection mode: draw a lasso; Shift adds to the selection.</span>
       </div>
       <canvas id="cv" height="520"></canvas>
@@ -1551,7 +1566,6 @@ def render_binarena(scatter):
       <input id="lbl" placeholder="e.g. Symbiopectobacterium_cluster_01">
       <div class="row" style="margin:10px 0 14px">
         <button class="p" id="assign" disabled>Assign selection</button>
-        <button id="clr">Clear</button>
         <button class="p" id="graph-open" disabled>View assembly graph</button>
       </div>
       <h2>Sub-bins</h2>
@@ -1864,7 +1878,11 @@ def build_report(layout: RunLayout, args) -> str:
                                   warnings=['Graph data exceed the 32 MB report limit. Export a catalogue with metahopper_graph.py and load it in the graph viewer.'])
         except (ValueError, OSError) as exc:
             graph_data['warnings'].append(str(exc))
-    payload = json.dumps({"scatter": scatter, "assemblyGraphs": graph_data, "runName": layout.root.name}, separators=(",", ":"),
+    from metahopper_run_info import file_sha256
+    evidence_paths = list(layout.bins_dir.glob('*/*.fasta'))
+    if layout.default_contigs(): evidence_paths.append(layout.default_contigs())
+    evidence = {path.relative_to(layout.root).as_posix(): file_sha256(path) for path in evidence_paths}
+    payload = json.dumps({"scatter": scatter, "assemblyGraphs": graph_data, "runName": layout.root.name, "sequenceEvidence": evidence}, separators=(",", ":"),
                          allow_nan=False, default=str)
     payload = payload.replace("</", "<\\/")
 
@@ -1909,6 +1927,8 @@ def parse_args():
     p.add_argument('--graph', type=Path, action='append', default=[], help='Additional GFA1 for preliminary contigs')
     p.add_argument('--graph-max-nodes', type=int, default=4000000, help='Maximum segments per input source graph; large graphs use complete two-link display neighbourhoods')
     p.add_argument('--skip-graphs', action='store_true', help='Omit automatic graph discovery; the viewer can load a catalogue JSON')
+    p.add_argument('--skip-portable', action='store_true', help='Generate HTML without the default companion ZIP')
+    p.add_argument('--portable-max-mb', type=float, default=1000, help='Maximum compressed portable ZIP size in decimal MB; refuses larger exports')
     p.add_argument('--pathways-rank', default='genus', help='Rank used by PathwayGenie (default genus)')
     p.add_argument('--pathways-dir', type=Path, help='PathwayGenie output folder inside this sample; relative paths are sample-relative')
     p.add_argument("--no-fasta-stats", action="store_true",
@@ -1947,6 +1967,15 @@ def main():
     out_path.write_text(build_report(layout, args))
     size_kb = out_path.stat().st_size / 1024
     print(f"Wrote {out_path} ({size_kb:,.0f} kB)", file=sys.stderr)
+    if not args.skip_portable:
+        from metahopper_package import create_package
+        try:
+            create_package(layout.root, out_path, max_bytes=int(args.portable_max_mb * 1e6),
+                           graph_max_nodes=args.graph_max_nodes,
+                           log=lambda message: print(message, file=sys.stderr))
+        except (OSError, ValueError, TypeError, KeyError) as exc:
+            print('Portable package not created: ' + str(exc), file=sys.stderr)
+            return 1
     return 0
 
 

@@ -3,6 +3,14 @@
 For offline sharing, required sequence/graph files, and package-size tradeoffs,
 see [Share a portable report](sharing.md).
 
+Sequence dialogs provide **Copy protein / BLASTP** and **Copy nucleotide / BLASTN**
+under the corresponding sequence. BLAST opens NCBI's search form with that query;
+it requires internet and sends only the sequence selected by the click. Missing
+sequences disable their actions. The same controls are available for PathwayGenie
+protein details. BinaRena provides explicit **Zoom in**, **Zoom out**, **Fit plot**
+and **Clear selection** buttons; clearing selected dots preserves manual bin
+assignments, filters and the current zoom.
+
 
 ## Report navigation
 

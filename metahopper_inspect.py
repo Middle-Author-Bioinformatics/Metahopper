@@ -122,15 +122,19 @@ def safe(text):
     return re.sub(r'[^A-Za-z0-9_.-]', '_', text)
 
 
-def map_reads(reference, r1, r2, work, threads, local=False):
+def map_reads(reference, r1, r2, work, threads, local=False, single_reads=()):
     work.mkdir(parents=True, exist_ok=True)
     index = work / 'index'
     log = work / 'mapping.log'
     run(['bowtie2-build', '--threads', threads, reference, index], log)
     bam = work / 'reads.sorted.bam'
     with open(log, 'a') as lf:
+        inputs = ['-1', str(r1), '-2', str(r2)] if r1 and r2 else []
+        singles = list(single_reads) + ([r1] if r1 and not r2 else [])
+        if singles: inputs += ['-U', ','.join(map(str, singles))]
+        if not inputs: raise ValueError('No inspection reads supplied')
         bt = subprocess.Popen(['bowtie2', '--very-sensitive-local' if local else '--very-sensitive',
-             '--no-unal', '-X', '1000', '-p', str(threads), '-x', str(index), '-1', str(r1), '-2', str(r2)],
+             '--no-unal', '-X', '1000', '-p', str(threads), '-x', str(index)] + inputs,
              stdout=subprocess.PIPE, stderr=lf)
         sort = subprocess.Popen(['samtools', 'sort', '-@', str(threads), '-o', str(bam), '-'],
                                 stdin=bt.stdout, stderr=lf)
@@ -445,7 +449,7 @@ def build_tree(group, genomes, work, threads):
 
 def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=None,
                 assembly=None, r1=None, r2=None, bam=None, assembly_sequences=None,
-                min_completeness=10.0, coverage_window=100, force=False):
+                min_completeness=10.0, coverage_window=100, force=False, single_reads=()):
     started=time.monotonic();root=Path(root).resolve();out=root/'inspection';out.mkdir(parents=True,exist_ok=True)
     base=root/'final' if (root/'final/bins').is_dir() else root
     ranks=[p.name for p in (base/'bins').iterdir() if p.is_dir()] if (base/'bins').is_dir() else []
@@ -522,7 +526,9 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
                           translation_table_hint=code,role=role) for g,(_,code,role) in PANEL.items()]
     r1=Path(r1 or manifest['r1']) if r1 or manifest.get('r1') else None
     r2=Path(r2 or manifest['r2']) if r2 or manifest.get('r2') else None
-    reads_available=bool(r1 and r2 and r1.is_file() and r2.is_file())
+    single_reads=tuple(Path(p) for p in single_reads)
+    reads_available=bool((r1 and r1.is_file() and (not r2 or r2.is_file())) or single_reads)
+    if any(not p.is_file() for p in single_reads): raise ValueError('An inspection single-read file is missing')
     if bam is None:
         candidate=base/'classification/coverage/reads_to_contigs.sorted.bam'
         bam=candidate if candidate.is_file() else None
@@ -532,7 +538,7 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
             needed=['samtools']+([] if bam else ['bowtie2','bowtie2-build'])
             missing=[x for x in needed if not shutil.which(x)]
             if missing:raise RuntimeError('Missing coverage tools: '+', '.join(missing))
-            bam=Path(bam) if bam else map_reads(assembly,r1,r2,out/'coverage_mapping',threads,True)
+            bam=Path(bam) if bam else map_reads(assembly,r1,r2,out/'coverage_mapping',threads,True,single_reads)
             header={}
             for line in stream(['samtools','view','-H',bam],out/'coverage.log'):
                 if line.startswith('@SQ\t'):
@@ -558,7 +564,7 @@ def inspect_run(root, mode='endosymbionts', references=None, threads=8, rank=Non
             # original sequence, avoiding false uniqueness within a small target subset.
             competitor={f'MHO_{i:09d}':seq for i,seq in enumerate(allseqs.values())}
             competitor.update(junctions);ref=out/'junction_reference.fasta';write_fasta(ref,competitor)
-            jb=map_reads(ref,r1,r2,out/'junction_mapping',threads,False)
+            jb=map_reads(ref,r1,r2,out/'junction_mapping',threads,False,single_reads)
             result['junctions']=junction_support(stream(['samtools','view',jb],out/'junction.log'),meta)
         except (RuntimeError,ValueError,OSError) as exc:
             result['errors'].append(str(exc))

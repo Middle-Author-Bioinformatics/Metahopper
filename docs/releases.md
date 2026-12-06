@@ -1,5 +1,20 @@
 # Version history
 
+## 1.225 — read retention and portable results
+
+Paired fastp QC now merges supported overlaps, keeps passing orphans, and carries
+disjoint paired/single streams into assembly, mapping, inspection and reassembly.
+The minimum retained length is configurable (50 bp by default); quality filtering
+is retained. QC policy/checkpoints are versioned, so old QC output is not adopted
+as proof of the new policy. See [read QC](read-qc.md) before resuming an old run.
+
+Report generation creates a results-only ZIP with a 1000 MB compressed default
+limit, bin FASTAs, graph sources, linked annotation and provenance. Gene and
+pathway dialogs add copy and NCBI BLAST controls; the hosted BLAST bridge requires
+the companion viewer update. BinaRena adds explicit zoom buttons and Clear
+selection. Graph components can be explored independently. An experimental,
+bounded k-mer recruiter is available only for explicitly named bins.
+
 ## 1.224 — optional AI run summary
 
 Adds a standalone and opt-in pipeline summary with deterministic quality/pathway

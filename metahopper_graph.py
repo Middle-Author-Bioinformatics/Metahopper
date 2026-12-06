@@ -172,6 +172,7 @@ def path_steps(text):
 
 
 def load_gfa(path, graph_id, max_nodes=200000, sequence_queries=None):
+    source_before = Path(path).stat()
     nodes, links, paths, seq_index = {}, [], {}, defaultdict(list)
     metadata = {}
     unsupported = Counter()
@@ -271,6 +272,11 @@ def load_gfa(path, graph_id, max_nodes=200000, sequence_queries=None):
             unique.append(edge)
     graph = dict(id=graph_id, source=graph_id, nodes=list(nodes.values()), links=unique,
                  ignored_record_types=dict(unsupported), **metadata)
+    from metahopper_run_info import file_sha256
+    graph['source_sha256'] = file_sha256(path)
+    source_after = Path(path).stat()
+    if (source_before.st_size, source_before.st_mtime_ns) != (source_after.st_size, source_after.st_mtime_ns):
+        raise ValueError('Source graph changed while reading; regenerate after assembly finishes')
     return graph, nodes, paths, seq_index
 
 
@@ -561,6 +567,7 @@ VIEWER_HTML = r'''
     <button id="graph-close" type="button">Close</button>
   </div>
   <div class="row">
+    <div><label for="graph-component">Explore component</label><select id="graph-component"><option value="all">All selected components</option></select></div>
     <div><label for="graph-hops">Neighbourhood</label><select id="graph-hops"><option value="0">Selected segments only</option><option value="1" selected>One link away</option><option value="2">Two links away</option></select></div>
     <div><label for="graph-limit">Node limit</label><select id="graph-limit"><option value="200">200</option><option value="500" selected>500</option><option value="1000">1000</option></select></div>
     <div><label for="graph-labels">Segment labels</label><select id="graph-labels"><option value="yes">Show labels</option><option value="no">Hide labels</option></select></div>
@@ -576,6 +583,7 @@ VIEWER_HTML = r'''
   </div>
   <p class="note">Hover for length and coverage; click to select for export; drag to move. Length scales with bp; thickness with coverage. Connector width uses endpoint coverage, not link support.</p>
   <p id="graph-status" class="note" role="status"></p>
+  <p id="graph-component-status" class="note" role="status"></p>
   <p id="graph-sources" class="note"></p>
   <div id="graph-stage" class="graph-stage"></div>
   <div id="graph-tooltip" class="tip graph-tooltip" role="tooltip"></div>
@@ -731,14 +739,31 @@ VIEWER_JS = r'''
     var warn=(graphData.warnings||[]).length?' '+graphData.warnings.join(' '):'';
     if(!seeds.size){graphMessage('No source graph mapping is available for the '+graphSelection.length+' selected contig(s). Rebuild this report on the run directory or load its graph catalogue below.'+warn);return;}
     var limit=Number(el('graph-limit').value)||500;
-    if(seeds.size>limit){graphMessage(seeds.size+' selected segments exceed the '+limit+' node limit. Select fewer contigs or increase the node limit. No selected segments have been silently dropped.');return;}
-    var chosen=new Set(seeds),adj=new Map(),edgePool=[],activeSources=new Set();
+    var adj=new Map(),edgePool=[],activeSources=new Set();
     seeds.forEach(function(key){activeSources.add(JSON.parse(key)[0]);});
     graphIndex.forEach(function(graph,gid){if(!activeSources.has(gid))return;graph.data.links.forEach(function(edge){
       var a=graphKey(gid,edge.source),b=graphKey(gid,edge.target);
       if(!adj.has(a))adj.set(a,[]);if(!adj.has(b))adj.set(b,[]);adj.get(a).push(b);adj.get(b).push(a);
       edgePool.push(Object.assign({a:a,b:b,graph:gid},edge));
     });});
+    var unseen=new Set(seeds),components=[];
+    while(unseen.size){
+      var start=unseen.values().next().value,queue=[start],seen=new Set([start]),members=[];
+      for(var at=0;at<queue.length;at++){
+        var key=queue[at];if(unseen.delete(key))members.push(key);
+        (adj.get(key)||[]).forEach(function(other){if(!seen.has(other)){seen.add(other);queue.push(other);}});
+      }
+      components.push({seeds:members.sort(),nodes:seen.size});
+    }
+    components.sort(function(a,b){return b.seeds.length-a.seeds.length||a.seeds[0].localeCompare(b.seeds[0]);});
+    var componentSelect=el('graph-component'),componentValue=componentSelect.value||'all';
+    componentSelect.innerHTML='';
+    [['all','All selected components ('+components.length+')']].concat(components.map(function(c,i){return [String(i),'Component '+(i+1)+' · '+c.seeds.length+' selected segments · '+c.nodes+' catalogue nodes'];})).forEach(function(pair){var option=document.createElement('option');option.value=pair[0];option.textContent=pair[1];componentSelect.appendChild(option);});
+    componentSelect.value=componentValue==='all'||components[Number(componentValue)]?componentValue:'all';
+    el('graph-component-status').textContent=graphSelection.length+' selected contigs span '+components.length+' connected component(s) in the available catalogue. Explore one component, then add one-link context as needed.';
+    if(componentSelect.value!=='all')seeds=new Set(components[Number(componentSelect.value)].seeds);
+    if(seeds.size>limit){graphMessage(seeds.size+' selected segments exceed the '+limit+' node limit. Choose a component, select fewer contigs or increase the node limit. No selected segments have been silently dropped.');return;}
+    var chosen=new Set(seeds);
     var frontier=Array.from(seeds),omitted=new Set();
     for(var hop=0;hop<Number(el('graph-hops').value);hop++){
       var next=[];
@@ -822,8 +847,11 @@ VIEWER_JS = r'''
   }
   var cloudGraphLoaded=false,cloudGraphPending=null;
   el('graph-open').onclick=async function(){
-    graphPicked.clear();graphSelection=Array.from(selected);el('graph-dialog').showModal();
-    if(!cloudGraphLoaded&&hasCloudAsset('assembly_graphs.'+(graphData.stage||'final')+'.json')){
+    graphPicked.clear();graphSelection=Array.from(selected);el('graph-component').value='all';
+    if(graphSelection.length>=100){el('graph-hops').value='0';el('graph-labels').value='no';}
+    el('graph-dialog').showModal();
+    if(!cloudGraphLoaded&&hasCloudAsset('assembly_graphs.'+(graphData.stage||'final')+'.json')&&
+       (!graphData.graphs.length||typeof window.metahopperPortableFile!=='function')){
       graphMessage('Loading this sample’s assembly graphs from S3…');
       try{
         if(!cloudGraphPending)cloudGraphPending=cloudAsset('assembly_graphs.'+(graphData.stage||'final')+'.json');
@@ -835,7 +863,7 @@ VIEWER_JS = r'''
   };
   el('graph-close').onclick=function(){graphHideTooltip();el('graph-dialog').close();};
   el('graph-dialog').addEventListener('close',graphHideTooltip);
-  ['graph-hops','graph-limit','graph-labels'].forEach(function(id){el(id).onchange=renderGraph;});
+  ['graph-hops','graph-limit','graph-labels','graph-component'].forEach(function(id){el(id).onchange=renderGraph;});
   el('graph-fit').onclick=graphFit;
   el('graph-download').onclick=function(){
     if(!graphSvg)return;var svg=new XMLSerializer().serializeToString(graphSvg);download(new Blob([svg],{type:'image/svg+xml'}),'selected_assembly_graph.svg');
@@ -887,6 +915,7 @@ VIEWER_JS = r'''
     try{
       for(var entry of groups){
         var source=entry[0],wanted=entry[1],file=graphLocalFiles.get(source);
+        if(!file&&typeof window.metahopperPortableFile==='function')file=window.metahopperPortableFile(source);
         if(!file){
           var logical=[source,'_compressed/'+source+'.gz',source+'.gz'].find(function(path){return hasCloudAsset(path)&&!assets.files[path].downloadOnly;});
           if(logical)file=new File([await cloudAsset(logical)],logical);

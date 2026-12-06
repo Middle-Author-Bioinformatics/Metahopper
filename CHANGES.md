@@ -1,3 +1,10 @@
+# MetaHopper 1.225 (pre-shipment)
+
+- Retain disjoint paired, merged and passing-orphan streams through QC, assembly, mapping, inspection and guarded reassembly. Added a QC manifest, configurable 50 bp length default, and versioned retention checkpoints.
+- Create a results-only portable ZIP with HTML, every bin FASTA, matching assembly, graph sources, annotation and provenance. Enforce the measured 1000 MB compressed default cap without silently dropping files; add a browser companion-folder loader.
+- Add protein/nucleotide copy and NCBI BLAST search-form transfer to gene/pathway dialogs, explicit BinaRena zoom/clear-selection buttons, and graph component exploration for large selections. Hosted BLAST needs the companion viewer update.
+- Add opt-in, experimental bounded end-k-mer recruitment for explicit small named bins, with finite rounds, original-pool/absolute growth budgets, competitor screening and existing assembly acceptance gates.
+
 # MetaHopper 1.224 (pre-shipment)
 
 - Added an optional AI run-summary module and pipeline flag. Deterministic tables preserve saved bin metrics, CheckM estimates, per-bin pathway state and component unions across a single rank.
