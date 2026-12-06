@@ -117,14 +117,14 @@ minimum is an input check, not a practical recommendation for a large metagenome
 
 ## 2. Install all tools
 
-The GitHub repository name is currently `Metahopper`; the explicit clone
-destination is `MetaHopper` by convention. The checkout can live anywhere:
+The GitHub repository and recommended local checkout are both `MetaHopper`.
+The checkout can live anywhere:
 change `MH_INSTALL_DIR` before cloning, and keep all bundled files together.
-Use the external site configuration generated below, not the repository\x27s
+Use the external site configuration generated below, not the repository's
 historical server-specific configuration.
 
 ```bash
-git clone https://github.com/Middle-Author-Bioinformatics/Metahopper.git \
+git clone https://github.com/Middle-Author-Bioinformatics/MetaHopper.git \
   "$MH_INSTALL_DIR"
 cd "$MH_INSTALL_DIR"
 mamba env create -f environment.yml
@@ -144,6 +144,24 @@ mamba create -y -n bakta_env --override-channels \
   -c conda-forge -c bioconda bakta=1.10.3 pyhmmer=0.10.15
 conda activate metahopper-lean
 ```
+
+These commands assume the six named environments do not exist yet. If an
+installation fails, inspect the error and use `conda env list` before retrying;
+do not delete an unrelated existing environment.
+
+To test software immediately, before any database downloads, run:
+
+```bash
+conda activate metahopper-lean
+cd "$MH_INSTALL_DIR"
+python MetaHopper.py --version
+python MetaHopper.py --help
+python metahopper_pathways.py check
+conda run -n unicycler_env unicycler --version
+conda run -n bakta_env bakta --version
+```
+
+CheckM and phyloFlash database-dependent validation follows in steps 5–7.
 
 The base environment supplies fastp, MEGAHIT, Prodigal, DIAMOND, BWA, Bowtie2,
 samtools, minimap2, HMMER and the Python analysis dependencies. The additions
@@ -177,7 +195,8 @@ still register its existing CheckM 1 database using `checkm data setRoot`.
 If you already have a taxonomy-enabled DIAMOND NR database and matching taxdump,
 skip this download/build block. Otherwise, download these NCBI resources together and record the download date. Avoid mixing
 a new accession mapping with an older, independently obtained NR snapshot.
-**Each checksum must pass before extraction/building.**
+**Each checksum must pass before extraction/building.** Run each download block
+in a fail-fast Bash subshell (`( set -e; ... )`) or stop immediately on any error.
 
 ```bash
 mkdir -p "$MH_DB_ROOT/taxdump" "$MH_DB_ROOT/nr/tmp"
@@ -232,6 +251,9 @@ Keep the deposit's README/license with your database provenance. A working older
 138.1 database remains usable; do not replace it merely to update MetaHopper code.
 
 ## 5. Download and register CheckM 1 data
+
+If a compatible CheckM 1 database is already available, skip the download block
+and set `MH_CHECKM` to its root before registration below.
 
 Use **CheckM 1**, because the integration runs `lineage_wf`. CheckM2 uses a
 different interface and is not a substitute for this environment.
@@ -406,6 +428,9 @@ Set `MH_INSTALL_DIR` to your existing checkout (the following is the default).
 ```bash
 export MH_INSTALL_DIR="$HOME/bin/MetaHopper"
 git -C "$MH_INSTALL_DIR" status --short
+git -C "$MH_INSTALL_DIR" remote -v
+# If origin still uses the old capitalization, update it once:
+git -C "$MH_INSTALL_DIR" remote set-url origin https://github.com/Middle-Author-Bioinformatics/MetaHopper.git
 git -C "$MH_INSTALL_DIR" pull --ff-only
 ```
 
