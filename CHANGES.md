@@ -1,3 +1,7 @@
+# Unreleased
+
+- Remove the portable ZIP size ceiling and its CLI option. Report generation packages all included results automatically, without a size setting; retain atomic archive replacement and file-integrity checks.
+
 # MetaHopper 1.226 (pre-shipment)
 
 - Add opt-in host-reference subtraction after QC and before MEGAHIT, propagating retained paired/single reads into coverage, recruitment, reassembly and inspection. Default removes a pair if either mate maps; an explicit flag rescues unmapped partners.

@@ -279,6 +279,7 @@ class PipelineTests(unittest.TestCase):
         manifest = json.loads((self.out / 'run.json').read_text())
         manifest['arguments'].pop('force_overwrite', None)
         manifest['arguments'].pop('annotation_mode', None)
+        manifest['arguments']['portable_max_mb'] = 1000
         (self.out / 'run.json').write_text(json.dumps(manifest))
         with patch.object(pipeline, 'main') as main:
             pipeline.cli(['--resume', str(self.out), '-t32', '--annotate', 'bakta'])
@@ -287,6 +288,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(args.annotate, 'bakta')
         self.assertEqual(args.annotation_mode, 'meta')
         self.assertFalse(args.force_overwrite)
+        self.assertFalse(hasattr(args, 'portable_max_mb'))
 
 
 if __name__ == '__main__': unittest.main()

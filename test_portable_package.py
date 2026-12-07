@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from graph_browser_fixture import fixture
@@ -27,7 +28,8 @@ class PortablePackageTests(unittest.TestCase):
             (root/'work').mkdir(); (root/'work/large.bam').write_bytes(os.urandom(2000))
             original=report.read_bytes()
             result=create_package(root,log=lambda *_:None)
-            self.assertEqual(result['status'],'completed');self.assertLess(result['bytes'],1_000_000_000)
+            self.assertEqual(result['status'],'completed')
+            self.assertEqual(result['bytes'],(root/'metahopper_portable.zip').stat().st_size)
             self.assertEqual(report.read_bytes(),original)
             with zipfile.ZipFile(root/'metahopper_portable.zip') as archive:
                 names=set(archive.namelist())
@@ -43,11 +45,12 @@ class PortablePackageTests(unittest.TestCase):
                 self.assertIn('metahopper-portable-assets',html);self.assertIn('Open companion folder',html)
                 self.assertIn('data-sample-asset="final/bins/phylum/Test.fasta"',html)
 
-    def test_oversize_failure_never_replaces_a_previous_delivery_or_drops_bins(self):
+    def test_write_failure_preserves_previous_delivery_and_cleans_temporary_archive(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);fixture(root);create_package(root,log=lambda *_:None)
             archive=root/'metahopper_portable.zip';previous=archive.read_bytes()
-            with self.assertRaisesRegex(ValueError,'exceed'):create_package(root,max_bytes=100,log=lambda *_:None)
+            with patch('zipfile.ZipFile.writestr',side_effect=OSError('disk full')):
+                with self.assertRaisesRegex(OSError,'disk full'):create_package(root,log=lambda *_:None)
             self.assertEqual(archive.read_bytes(),previous)
             self.assertEqual(json.loads((root/'portable_package.json').read_text())['status'],'failed')
             self.assertFalse(list(root.glob('.metahopper-package-*')))

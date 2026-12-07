@@ -19,7 +19,7 @@ Composition is exported to BinaRena for manual curation, without automatic compo
 splitting. Bounded end-k-mer read recruitment is experimental and explicitly opt-in.
 """
 from __future__ import annotations
-import argparse, contextlib, csv, gzip, json, math, os, shutil, signal, subprocess, sys, time, zlib
+import argparse, contextlib, csv, gzip, json, os, shutil, signal, subprocess, sys, time, zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -942,7 +942,7 @@ def run_pipeline(args, config, out):
     if not args.skip_report and not getattr(args, 'skip_portable', False) and (out / 'metahopper_report.html').is_file():
         try:
             from metahopper_package import create_package
-            create_package(out, max_bytes=int(getattr(args, 'portable_max_mb', 1000) * 1e6), log=note)
+            create_package(out, log=note)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             message = 'Portable package not created: ' + str(exc) + '; HTML and scientific outputs retained. See portable_package.json.'
             warnings.append(message); manifest['warnings'] = warnings
@@ -1406,7 +1406,6 @@ def parse_args(argv=None):
     g.add_argument('--report-max-points', type=int, default=25000)
     g.add_argument('--skip-report', action='store_true')
     g.add_argument('--skip-portable', action='store_true', help='Do not create the results-only ZIP after the report')
-    g.add_argument('--portable-max-mb', type=float, default=1000, help='Maximum compressed ZIP size in decimal MB; no assets are silently omitted')
     g.add_argument('--skip-phyloflash', action='store_true')
     g.add_argument('--checkm', action='store_true', help='Run CheckM on final bins (off by default; the batch wrapper enables it)')
     g = p.add_argument_group('per-bin annotation')
@@ -1429,6 +1428,7 @@ def parse_args(argv=None):
         if args.resume:
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
             prev = dict(vars(p.parse_args([])), **saved)
+            prev.pop('portable_max_mb', None)  # Discard the retired archive limit from older runs.
             # Force applies only to this invocation, and explicit CLI choices can
             # add optional stages or adjust resources on a resumed run.
             prev['force_overwrite'] = False
@@ -1453,8 +1453,6 @@ def parse_args(argv=None):
             p.error('--walk-timeout must be within (0, 1800] seconds')
         if args.bounded_kmer_walk and (not .95 <= args.min_retained <= 1 or not 1 <= args.max_length_inflation <= 1.25):
             p.error('Bounded walking requires --min-retained >=0.95 and --max-length-inflation <=1.25')
-        if not math.isfinite(args.portable_max_mb) or args.portable_max_mb <= 0:
-            p.error('--portable-max-mb must be positive')
         return args
     except (ValueError, RuntimeError, OSError, ImportError) as e:
         p.exit(1, 'ERROR: ' + str(e) + '\n')
