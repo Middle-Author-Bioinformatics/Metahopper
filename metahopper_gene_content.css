@@ -568,3 +568,51 @@ input::placeholder {
   cursor: default;
   opacity: 0.5;
 }
+
+.validation {
+  max-width: 1600px;
+  margin: 20px auto;
+  padding: 16px 22px;
+  border: 1px solid #9fc4ba;
+  border-radius: 10px;
+  background: #eef6f2;
+  overflow-wrap: anywhere;
+}
+.validation.incomplete {
+  background: #fff0e6;
+  border: 2px solid #b65d26;
+}
+.validation h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+.validation p,
+.assay-limitations p {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.assay-limitations {
+  margin: 12px 0;
+  padding: 12px;
+  background: #faf6eb;
+  border: 1px solid #dfd4b9;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.validation summary,
+.assay-limitations summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.validation td,
+.assay-limitations td {
+  white-space: normal;
+  min-width: 100px;
+  max-width: 700px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .validation {
+    margin: 12px;
+  }
+}

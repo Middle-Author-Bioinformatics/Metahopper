@@ -1,23 +1,26 @@
 """Read saved, input-verified PathwayGenie component evidence for comparative views."""
 NOTE = ('Columns are configured PathwayGenie HMM components, not Bakta gene-name matches. '
         'Accepted HMM evidence does not establish specific enzyme activity or biological gene absence. '
-        'Candidate hits are kept separate. Unassayed components and unavailable/stale results are distinct. '
+        'Candidate hits are kept separate. Only components fully assayed across recovered, current sample bins appear; '
+        'excluded components and their assay limitations are listed separately. '
         'Pseudogene flags belong to the Bakta view and are not inferred from HMM scores.')
 
 
-def load_results(records):
+def load_results(records, rank='genus'):
     from metahopper_pathway_view import read_results, result_directories
     results = {}
     for run, layout, _ in records:
         try:
-            directories = result_directories(layout, 'genus')
+            directories = result_directories(layout, rank)
+            if not directories and (layout.base / 'pathways' / rank).is_dir():
+                directories = [layout.base / 'pathways' / rank]
             if not directories:
                 results[run.name] = dict(data=None, error='No saved PathwayGenie results for this sample')
                 continue
-            data = read_results(directories[0], layout.root, layout.stage, 'genus',
+            data = read_results(directories[0], layout.root, layout.stage, rank,
                                 include_sequences=False, include_assets=False)
             results[run.name] = dict(data=data, error='')
-        except (OSError, ValueError, KeyError, TypeError) as exc:
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             results[run.name] = dict(data=None, error='PathwayGenie results unavailable: ' + str(exc))
     return results
 
@@ -62,7 +65,9 @@ def comparison(annotation, results):
         for gene in genes:
             component, evidence, hits = gene['id'], reason, []
             copies, raw, scope = None, '', ''
-            if not trusted:
+            if original.get('bin_recovered') is False:
+                state, evidence = 'Bin not recovered', 'No bin recovered in this sample; no gene-absence call'
+            elif not trusted:
                 state = 'Not assessed'
             elif component not in source['definitions']:
                 state, evidence = 'Not assayed', 'This component is outside this sample\'s configured HMM panel'
@@ -104,5 +109,22 @@ def comparison(annotation, results):
                             f'HMM coverage {h.get("hmm_coverage", "")}' for h in hits)
             cells.append(dict(state=state, copies=copies, evidence=evidence, hits=hits, source_state=raw, assay_scope=scope))
         genomes.append(meta); matrix.append(cells)
-    return dict(schema='metahopper-gene-content-1', mode='pathway-hmm', genes=genes, genomes=genomes,
-                matrix=matrix, note=NOTE, unavailable_reason='No saved PathwayGenie component definitions are available' if not genes else '')
+    # Incomplete searches are validation errors. A panel deliberately lacking a
+    # specific model is a different matter: do not plot its unmeasured reactions
+    # as if they were gene calls. Use a common fully assayed component set.
+    keep, excluded = [], []
+    for j, gene in enumerate(genes):
+        reasons = []
+        for genome, row in zip(genomes, matrix):
+            if genome.get('bin_recovered') is False or genome['status'] != 'assessed':
+                continue
+            cell = row[j]
+            if cell['state'] == 'Not assayed' or cell['assay_scope'] != 'targeted':
+                reasons.append(dict(sample=genome['sample'], reason=cell['evidence'], assay_scope=cell['assay_scope']))
+        if reasons:
+            excluded.append(dict(**gene, reasons=reasons))
+        else:
+            keep.append(j)
+    return dict(schema='metahopper-gene-content-1', mode='pathway-hmm', genes=[genes[j] for j in keep], genomes=genomes,
+                matrix=[[row[j] for j in keep] for row in matrix], excluded_components=excluded, note=NOTE,
+                unavailable_reason='No fully assayed PathwayGenie components are available' if not keep else '')

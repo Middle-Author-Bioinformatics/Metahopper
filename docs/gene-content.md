@@ -40,11 +40,11 @@ and unclassified bins are excluded. This is selection on saved evidence, not a
 new CheckM run or a claim that the bin is a complete, pure genome.
 
 Each selected genus gets its own matrix and a sidebar entry. All sample rows are
-retained for that genus, including lower-completeness instances. Missing bins or
-missing/failed/stale annotations are **Not assessed**, never gene absence. The
+retained for that genus, including lower-completeness instances. Unrecovered bins are labelled **Bin not recovered**, never gene absence. Required
+missing/failed/stale analyses stop the export by default (see validation below). The
 expandable selection table lists inclusion/exclusion reasons and best scores.
-A qualifying genus without current named-gene annotations remains listed with
-an explanatory empty view.
+A qualifying genus without named genes in a completed annotation remains listed
+with an explanatory empty view.
 
 Alternatively repeat `--run /path/to/sample_run` for selected runs. Optional
 `--min-completeness` changes the cohort threshold; `--bins Wolbachia` explicitly
@@ -65,14 +65,67 @@ Switch sources above the matrix. The HMM view does not match Bakta gene names or
 infer pseudogenes from HMM scores. It preserves model accessions, hit status,
 specificity, scores, E-values, coverage and source component states in hover and
 pinned evidence. Shared-family matches are not promoted to demonstrated enzyme
-function. Components can differ across sample panels: outside-panel and fusion-only
-negative calls remain **Not assayed**. Missing/failed/stale HMM results remain
-**Not assessed**; they are not replaced by Bakta calls or zeroes. Current bin
-checksums must match the recorded PathwayGenie inputs.
+function. The matrix uses a **common fully assayed component set** across recovered,
+current bins. Components outside a sample's panel, reactions with no sufficiently
+specific model, and fusion-only assays are excluded from the matrix and listed
+under **assay limitations** with the original evidence. This preserves the limits
+of the saved panel without plotting unmeasured reactions as gene calls. The
+per-genus JSON retains the excluded component list and reasons.
 
-This command reads existing results only. It never starts PathwayGenie searches.
-A sample without saved HMM results has an explicit unavailable view. A curated
-CSV or an older standalone HTML cannot supply missing HMM evidence.
+**No qualifying HMM hit** means that a component was assayed but no accepted hit
+was found. It is a completed search result, not a missing file or confirmed gene
+absence. Candidate/review hits stay separate. Current bin checksums must match
+the recorded PathwayGenie inputs.
+
+## Validate saved analyses before exporting
+
+Validation runs automatically before a saved-run export. It checks **every
+recovered named genus in every discovered sample**, including genera that do not
+pass the completeness threshold, for:
+
+- A bin FASTA and a valid saved completeness score for automatic selection.
+- Completed Bakta results matching the current bin's input checksum, plus readable
+  annotation evidence.
+- Finished PathwayGenie results, current bin checksums, required evidence tables
+  and configuration, per-bin success, expected component/pathway rows, and
+  consistency between accepted HMM hits and component states.
+
+Sample folders with `run.json` are discovered even if they have not reached the
+final-bin stage. Samples with no bins at the requested rank are errors. A FASTA
+listed in a bin summary but missing on disk is an error. A genus that was not
+recovered in another sample is an expected empty row. An explicit non-bacterial
+Bakta scope skip is accepted only when its saved input checksum is current;
+other skipped or stale annotations need attention. Generic catch-all bins are
+outside this gene-content audit. Explicit `--bins` bypasses completeness
+selection and its score requirement, but does not hide gaps in other named bins.
+
+The exporter writes `analysis_validation.tsv` and `analysis_validation.json`,
+lists errors in the terminal, and **exits unsuccessfully without generating or
+refreshing the dashboard** if required analyses are missing, failed, stale or
+inconsistent. An older dashboard in the output folder stays unchanged. The audit
+checks the saved inputs needed for these matrices; it does not certify every
+upstream pipeline stage, independently validate CheckM's input provenance, or
+establish genome completeness/biological absence.
+
+Run the audit alone, without creating figures:
+
+```bash
+python metahopper_gene_content.py --source . --check-only -o Symbiont_gene_content
+```
+
+Complete the specific analyses listed in the TSV, then repeat the normal export
+command. The checker never starts assembly, Bakta, CheckM or HMM searches.
+[Annotation](annotation.md), [CheckM](usage.md) and [PathwayGenie](pathways.md)
+describe the respective saved-run operations. A missing or insufficiently
+specific HMM profile is a library limitation; repeating the same search cannot
+supply it. An older standalone HTML cannot supply missing raw evidence.
+
+For an intentional partial comparison, `--allow-incomplete` explicitly bypasses
+the validation failure. Its HTML carries a prominent **INCOMPLETE ANALYSES**
+banner and the full audit. Missing results stay unavailable, not negative calls.
+`--check-only` still returns a failure when errors exist, even with this override.
+The generated dashboard embeds the audit so colleagues can inspect what was
+checked.
 
 ## Reading and exploring the matrix
 
@@ -80,11 +133,13 @@ CSV or an older standalone HTML cannot supply missing HMM evidence.
 - **Gold:** all matching copies carry saved pseudogene flags.
 - **Purple:** only partial/truncated or pseudogene copies were found.
 - **Light grey:** no exact gene-name match in a current annotation (**Not detected**).
-- **Grey with a diagonal:** unavailable/stale annotation or a missing bin (**Not assessed**).
+- **Very light grey:** **Bin not recovered** in this sample.
+- **Grey with a diagonal:** **Analysis unavailable** in an explicitly allowed incomplete export.
 
 In the HMM view, teal means an accepted HMM component hit, blue means a candidate
-or review hit, beige means **Not assayed**, and grey with a diagonal means
-**Not assessed**. Review candidates are never silently promoted to accepted hits.
+or review hit, and light grey means **No qualifying HMM hit**. Assay limitations
+are listed separately, outside the matrix. Only statuses present in the matrix
+appear in its legend. Review candidates are never silently promoted to accepted hits.
 
 Imported curated tables additionally preserve source-functional and source-absent
 calls. **Question marks have been removed.** Unknown biological absence is

@@ -85,7 +85,7 @@ class GeneContentTests(unittest.TestCase):
         panel = [dict(id=g, type='Protein', category='T') for g in ('hisG', 'rplA', 'missing')]
         data = gc.from_runs([root], bins=['Sulcia', 'Nasuia'], panel=panel)
         self.assertEqual([c['state'] for c in data['matrix'][0]], ['Detected', 'Pseudogene', 'Not detected'])
-        self.assertTrue(all(c['state'] == 'Not assessed' for c in data['matrix'][1]))
+        self.assertTrue(all(c['state'] == 'Bin not recovered' for c in data['matrix'][1]))
         self.assertEqual(data['genomes'][0]['length_bp'], 8)
         self.assertEqual(data['genomes'][0]['gc_percent'], 50)
         self.assertEqual(data['genomes'][0]['cds'], 2)

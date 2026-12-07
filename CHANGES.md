@@ -1,5 +1,8 @@
 # Unreleased
 
+- Validate every recovered named genus across discovered samples before gene-content export; stop on missing/stale/failed analyses and save a TSV/JSON audit. Include interrupted samples, detect deleted bin FASTAs and inconsistent HMM evidence, and distinguish verified non-bacterial scope skips. Embed the audit; permit partial exports only with an explicit incomplete-report override.
+- Compare a common fully assayed HMM component set; move unsupported/fusion-only components into a separate assay-limitations list. Label completed negative searches “No qualifying HMM hit”, distinguish unrecovered bins and show only present statuses in legends.
+
 - Offer separate Bakta annotation and input-verified PathwayGenie HMM views within each genus comparison. Preserve candidates, unassayed components and unavailable results; add offline filtered PNG export alongside SVG/TSV.
 
 - Remove the portable ZIP size ceiling and its CLI option. Report generation packages all included results automatically, without a size setting; retain atomic archive replacement and file-integrity checks.

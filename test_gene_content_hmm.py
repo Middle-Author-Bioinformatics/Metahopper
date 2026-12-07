@@ -22,12 +22,13 @@ class HMMGeneContentTests(unittest.TestCase):
 
     def test_accepted_candidates_unassayed_and_stale_rows_stay_distinct(self):
         result=hmm.comparison(self.annotation,{'Sample':dict(data=self.data,error='')})
-        self.assertEqual([g['id'] for g in result['genes']],['c1','c2','c3'])
-        self.assertEqual([c['state'] for c in result['matrix'][0]],['Detected','Detected','Not assayed'])
-        self.assertEqual([c['state'] for c in result['matrix'][1]],['Candidate hit','Not detected','Not assayed'])
+        self.assertEqual([g['id'] for g in result['genes']],['c1','c2'])
+        self.assertEqual([c['state'] for c in result['matrix'][0]],['Detected','Detected'])
+        self.assertEqual([c['state'] for c in result['matrix'][1]],['Candidate hit','Not detected'])
         self.assertEqual(result['matrix'][0][0]['copies'],1)
         self.assertTrue(all(c['state']=='Not assessed' for row in result['matrix'][2:] for c in row))
         self.assertEqual(result['genomes'][0]['status'],'assessed')
+        self.assertEqual([g['id'] for g in result['excluded_components']], ['c3'])
         self.assertIn('SYNTHETIC_c1',result['matrix'][0][0]['evidence'])
         self.assertIn('1e-20',result['matrix'][0][0]['evidence'])
         self.assertEqual(result['matrix'][0][1]['hits'][0]['target_call'],'shared_family')
@@ -41,13 +42,14 @@ class HMMGeneContentTests(unittest.TestCase):
         second['definitions']=[r for r in second['definitions'] if r['component']!='c2']
         second['components']=[r for r in second['components'] if r['component']!='c3']
         result=hmm.comparison(annotation,{'Sample':dict(data=self.data),'Second':dict(data=second)})
-        self.assertEqual([c['state'] for c in result['matrix'][0]],['Detected','Not assayed','Not assessed'])
+        self.assertEqual([c['state'] for c in result['matrix'][0]],['Detected'])
+        self.assertEqual({g['id'] for g in result['excluded_components']}, {'c2', 'c3'})
         altered=copy.deepcopy(self.data)
         for row in altered['components']:
             if row['component']=='c3':row['state']='fusion_only_not_detected'
         fusion=hmm.comparison(self.annotation,{'Sample':dict(data=altered)})
-        self.assertEqual(fusion['matrix'][0][2]['state'],'Not assayed')
-        self.assertIn('Fusion-only',fusion['matrix'][0][2]['evidence'])
+        self.assertEqual([g['id'] for g in fusion['genes']], ['c1', 'c2'])
+        self.assertIn('Fusion-only', fusion['excluded_components'][0]['reasons'][0]['reason'])
 
     def test_missing_or_invalid_results_do_not_replace_annotation_evidence(self):
         records=[(self.root,__import__('metahopper_report').RunLayout(self.root,'final'),{})]
