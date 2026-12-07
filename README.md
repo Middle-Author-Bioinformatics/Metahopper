@@ -32,7 +32,6 @@ no hosted documentation URL is assumed yet.
 | Review graph coverage and export nodes | [Assembly graphs](docs/graphs.md) |
 | Annotate bacterial bins | [Bakta](docs/annotation.md) |
 | Assess HMM pathway evidence | [PathwayGenie](docs/pathways.md) |
-| Summarize run evidence with an optional model | [AI summary](docs/ai-summary.md) |
 | Create barcode-style gene-content matrices | [Comparative matrices](docs/gene-content.md) |
 | Run jobs and update client reports | [Backend operations](docs/backend.md) |
 | Resume work or troubleshoot | [Reuse](docs/resume.md) · [Troubleshooting](docs/troubleshooting.md) |
@@ -95,7 +94,7 @@ recomputes enabled analyses and is unnecessary for a viewer refresh.
 
 ## Backend and client publication
 
-Run long analyses in tmux or a scheduler. The separate
+The separate
 [metahopper-live](https://github.com/Middle-Author-Bioinformatics/metahopper-live)
 Amplify/Cognito app displays private S3 reports; the analysis server does not need
 a persistent MetaHopper web service.
@@ -131,8 +130,7 @@ The current runtime uses **1.226**, retaining the pre-shipment 1.XXX numbering.
 It adds merged/orphan read retention, a bounded portable results ZIP, sequence
 copy/BLAST actions, explicit scatter zoom controls and component-level graph
 exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
-off by default. The [optional AI run summary](docs/ai-summary.md) retains
-provider-configurable interpretation and measured evidence tables.
+off by default.
 Historical run manifests remain unchanged.
 Record both `python MetaHopper.py --version` and `git rev-parse HEAD` for provenance.
 See [version history](docs/releases.md) and [historical changes](CHANGES.md).

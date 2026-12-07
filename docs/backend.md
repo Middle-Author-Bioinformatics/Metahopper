@@ -1,48 +1,9 @@
-# Backend operations and publication
+# Publishing reports and running batches
 
-## Architecture
-
-The Linux backend runs batch analyses, stores the complete results and publishes
-selected reports to private S3. The separate Amplify/Cognito
-[metahopper-live application](https://github.com/Middle-Author-Bioinformatics/metahopper-live)
-authenticates clients, lists their authorized project and embeds each sample's
-report. Clients do not submit assembly jobs through this viewer. There is no
-MetaHopper web daemon to keep running on the analysis server.
-
-Keep three locations distinct: the pipeline checkout, the viewer/publisher
-checkout, and a project directory containing one run folder per sample.
-The examples use `$HOME/bin/MetaHopper`, `$HOME/bin/metahopper-live`, and
-`/data/project`. Configure the tools/databases first using
-[installation](installation.md) and [configuration](configuration.md).
-
-## Start and monitor a sample
-
-Use `tmux` or your scheduler so a dropped SSH connection does not terminate a
-long analysis. Do not run two writers in the same output directory.
-
-```bash
-tmux new -s metahopper
-conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/MetaHopper.py" \
-  -1 /data/reads/Sample01_R1.fastq.gz -2 /data/reads/Sample01_R2.fastq.gz \
-  -c /data/config/metahopper.json -o /data/project/Sample01 \
-  -t 24 --memory 128 --rescue-eukarya --checkm --annotate bakta \
-  --pathways pathwaygenie --pathway-jobs 3
-```
-
-Detach from tmux with **Ctrl+B, then D**; return with `tmux attach -t metahopper`.
-This example runs all named optional analyses and therefore requires their tools
-and databases. See [usage](usage.md) for a reduced workflow.
-
-```bash
-tail -n 30 /data/project/Sample01/pipeline.log
-cat /data/project/Sample01/pipeline_status.json
-```
-
-Check optional-module failures and warnings even when `run.json` says
-`completed`. Detailed tool stdout/stderr and command records are in `logs/`.
-Resume with `python "$HOME/bin/MetaHopper/MetaHopper.py" --resume /data/project/Sample01`.
-See [reuse rules](resume.md) before changing options or forcing work.
+[metahopper-live](https://github.com/Middle-Author-Bioinformatics/metahopper-live)
+displays published reports from private S3. For analysis commands, see
+[Running an analysis](usage.md). Use [Resume and reuse](resume.md) to continue
+a run and [Troubleshooting](troubleshooting.md) to inspect failures.
 
 ## Refresh and share an updated viewer
 
@@ -97,39 +58,9 @@ reports does not deploy changed viewer application code.
 
 ## Project access and naming
 
-The current companion viewer defines these destinations; use the mapping from
-your actual deployment if it has been customized:
-
-| Project | Client Cognito group | S3 prefix |
-| --- | --- | --- |
-| Phoridae | `phoridae-viewers` | `reports/phoridae/` |
-| Aphrophora | `aphrophora-viewers` | `reports/aphrophora/` |
-| Sample reports | `sample-reports` | `reports/sample-reports/` |
-
-Choose the destination explicitly. The publisher does not infer it from your
-local folder name. The optional `metahopper-admins` group reads all configured
-projects; use it for trusted staff. Keep the bucket private. The viewer repository
-contains deployment/account instructions and `scripts/belly-iam-policy.json`
-for the server's publishing principal; that policy is not a client policy.
-
-To rename or exclude future publications, place this file at
-`/data/project/report_publication.json`:
-
-```json
-{
-  "schema": "metahopper-publication-1",
-  "samples": {
-    "Sample01-old": null,
-    "Sample01-2": "Sample01"
-  }
-}
-```
-
-This publishes `Sample01-2` as `Sample01` without moving analysis folders or
-changing internal scientific IDs. Excluded reports already on S3 are not deleted
-by this file. `--sample` always selects the **source folder name**. See the
-[viewer publication documentation](https://github.com/Middle-Author-Bioinformatics/metahopper-live#published-names-and-excluded-runs)
-for collision rules and removal procedures.
+Choose the bucket and project prefix from your viewer deployment. The
+[viewer documentation](https://github.com/Middle-Author-Bioinformatics/metahopper-live#published-names-and-excluded-runs)
+covers access groups, published sample names and exclusions.
 
 ## Add analysis to saved final bins
 

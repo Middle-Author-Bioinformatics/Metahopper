@@ -15,7 +15,7 @@ python "$HOME/bin/MetaHopper/metahopper_report.py" -i /path/to/RUN
 ```
 
 This refreshes HTML/graph presentation and packages saved results. It does not
-rerun QC, assembly, DIAMOND, annotation, pathway searches or model inference.
+rerun QC, assembly, DIAMOND, annotation or pathway searches.
 
 To package an already current HTML without rebuilding it:
 
@@ -36,7 +36,6 @@ AWS publication stages HTML separately and skips rebuilding the local ZIP.
 | Graph catalogue and every referenced source GFA | Graph exploration, neighbour-node and selected-segment sequence export |
 | Linked annotation files and saved annotation/pathway results | Protein, gene, features, GFF/GenBank and original-result downloads when present |
 | Run settings/status, combined saved logs, QC reports/read manifest and inspection summaries | Provenance and review |
-| Saved AI summary, when present | Separate measured summary and reviewed model output |
 | `portable_manifest.json` and `README.txt` | File sizes/checksums and opening instructions |
 
 Raw/trimmed reads, BAM/SAM files, indexes, databases, environments and analysis

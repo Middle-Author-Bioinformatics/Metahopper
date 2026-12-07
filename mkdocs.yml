@@ -26,20 +26,21 @@ nav:
       - Installation: installation.md
       - Configuration and databases: configuration.md
       - Running an analysis: usage.md
-      - Read QC and retention: read-qc.md
-      - Host read subtraction: host-filtering.md
-      - Guarded reassembly: reassembly.md
+      - Read processing and assembly:
+          - Read QC: read-qc.md
+          - Host subtraction: host-filtering.md
+          - Guarded reassembly: reassembly.md
   - Results:
       - Files and interpretation: results.md
       - Using the report: viewer.md
       - Portable sharing: sharing.md
       - Assembly graphs and exports: graphs.md
-      - Bakta annotation: annotation.md
-      - PathwayGenie: pathways.md
-      - Comparative gene content: gene-content.md
-      - Optional AI summary: ai-summary.md
+      - Annotation and comparison:
+          - Bakta: annotation.md
+          - PathwayGenie: pathways.md
+          - Gene content: gene-content.md
   - Operations:
-      - Backend and publication: backend.md
+      - Publishing reports: backend.md
       - Resume and reuse: resume.md
       - Troubleshooting: troubleshooting.md
   - Reference:

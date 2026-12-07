@@ -10,8 +10,7 @@ environments isolate dependency conflicts; they do not mean you should skip
 parts of this installation. CheckM, Bakta and PathwayGenie still need their run
 flags after installation; the [first full run](#8-run-a-sample) includes them.
 
-Use the same Bash session for the numbered steps. Run long downloads/builds in
-tmux or a scheduler. For an existing working installation, use
+Use the same Bash session for the numbered steps. To update a working installation, see
 [Update an existing server](#update-an-existing-server).
 
 ## Installation at a glance
@@ -70,7 +69,7 @@ an administrator can install the system utilities with:
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y git wget tar gzip bzip2 ca-certificates tmux
+sudo apt-get install -y git wget tar gzip bzip2 ca-certificates
 ```
 
 If Conda is not installed, install
@@ -418,8 +417,6 @@ chosen reference genomes: project inputs, not a universal database. See
 
 AWS CLI is installed above, but **AWS credentials are needed only for publishing**
 to your hosted viewer. Analysis and portable HTML sharing work without AWS.
-The [AI summary](ai-summary.md) separately needs a model/provider configuration
-if enabled; installing the software makes no API request.
 
 ## Update an existing server
 

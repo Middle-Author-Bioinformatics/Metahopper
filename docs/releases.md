@@ -33,13 +33,6 @@ the companion viewer update. BinaRena adds explicit zoom buttons and Clear
 selection. Graph components can be explored independently. An experimental,
 bounded k-mer recruiter is available only for explicitly named bins.
 
-## 1.224 — optional AI run summary
-
-Adds a standalone and opt-in pipeline summary with deterministic quality/pathway
-evidence, candidate component partitioning and configurable model protocols.
-See [AI summary](ai-summary.md) for limits, authentication and reuse. No model
-call runs during report regeneration or publication.
-
 ## 1.223 — pre-shipment version standardization
 
 This documentation update establishes the requested **1.XXX** version format.

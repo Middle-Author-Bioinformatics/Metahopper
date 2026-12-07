@@ -18,7 +18,6 @@ standard library. External analyses need their configured tools/databases.
 | `python metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
 | `python metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
 | `python metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
-| `python metahopper_ai_summary.py -i RUN --prepare-only` | Offline deterministic summary; add model configuration for inference |
 | `python metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
 | `python run_metahopper_batch.py --help` | Sequential paired-read batches and publication; inspect project-specific defaults |
 
@@ -146,14 +145,6 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--pathways` | `None` | Run HMM pathway annotation before report generation Choices: pathwaygenie. |
 | `--pathway-rank` | `genus` | One rank for HMM pathway annotation (default genus) |
 | `--pathway-jobs` | `3` | Concurrent bins; shares the --threads worker budget |
-
-### Optional AI interpretation
-
-| Option | Default | Purpose |
-| --- | --- | --- |
-| `--ai-summary` | `False` | Enable the optional configured model call |
-| `--ai-summary-config` | `None` | Separate AI settings JSON, otherwise `config.ai_summary` |
-| `--ai-summary-rank` | `genus` | Exactly one partition rank |
 
 ## Important report/graph overrides
 
