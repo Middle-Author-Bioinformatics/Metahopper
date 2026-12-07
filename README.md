@@ -72,8 +72,7 @@ assembly with `--assembly assembly.fasta`, and its matching GFA1 with
 
 The main CLI processes one library per invocation. To subtract host reads before
 MEGAHIT, add `--host /data/references/host.fna.gz`; see [host subtraction](docs/host-filtering.md)
-for pairing policy, reference choice and cached indexes. The paired-folder batch
-wrapper has project-specific sample and AWS publication defaults.
+for pairing policy, reference choice and cached indexes.
 
 The report is `RUN/metahopper_report.html`; retained bins are under
 `RUN/final/bins/<rank>/`. Status is in `pipeline.log` and
@@ -92,39 +91,18 @@ Resume reuses verified compatible stages; the report command only rebuilds
 presentation/graph data from saved results. `--force-overwrite` explicitly
 recomputes enabled analyses and is unnecessary for a viewer refresh.
 
-## Backend and client publication
+## Local report sharing
 
-The separate
-[metahopper-live](https://github.com/Middle-Author-Bioinformatics/metahopper-live)
-Amplify/Cognito app displays private S3 reports; the analysis server does not need
-a persistent MetaHopper web service.
-
-After updating the complete pipeline and viewer checkouts, refresh and stage a
-completed sample (AWS CLI and publishing credentials required):
-
-```bash
-python "$HOME/bin/metahopper-live/scripts/publish_reports.py" \
-  --source /data/project --sample Sample01 \
-  --pipeline-dir "$HOME/bin/MetaHopper" \
-  --bucket YOUR_GENERATED_BUCKET_NAME --prefix reports/phoridae/ \
-  --staging-dir /data/project/.publish-staging --dry-run
-```
-
-Use the bucket and project prefix from your actual deployment. Remove
-`--dry-run` to publish. Leave out `--skip-refresh` for normal updates: the publisher
-regenerates graph/HTML assets without repeating assembly, DIAMOND, Bakta or HMM
-searches. New analysis results must be generated first. Frontend/infrastructure
-changes require a successful Amplify deployment; report changes need publication.
-See the [server operations guide](docs/backend.md) for batches, access groups,
-postprocessing, report naming and what to rerun after an update.
+Share `RUN/metahopper_portable.zip` through your project’s shared folder.
+Recipients extract the entire ZIP and open `metahopper_report.html`.
+See [server use and local reports](docs/backend.md) for refresh commands.
 
 ## Current capabilities and versioning
 
 The current code includes length/coverage-scaled assembly graphs, hover evidence,
 selected-node TSV/FASTA exports, BinaRena zoom/pan, per-bin Bakta freshness checks,
 Vidania translation table 11, bundled PathwayGenie and comparative gene-content
-matrices. Matrices are separate cohort reports, not automatically published in
-the per-sample portal. Missing annotations/HMM hits do not prove gene absence.
+matrices. Matrices are separate cohort reports. Missing annotations/HMM hits do not prove gene absence.
 
 The current runtime uses **1.226**, retaining the pre-shipment 1.XXX numbering.
 It adds merged/orphan read retention, a bounded portable results ZIP, sequence

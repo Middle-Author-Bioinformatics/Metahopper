@@ -12,7 +12,7 @@ Use four documentation types consistently:
 | Type | Content | Examples |
 | --- | --- | --- |
 | Getting started | A complete installation and first-run path | Installation, configuration, usage |
-| How-to | A specific operational task with commands | Refresh reports, annotate saved bins, publish |
+| How-to | A specific operational task with commands | Refresh reports, annotate saved bins, share ZIP reports |
 | Explanation | What the results mean and their limits | Bin purity, graph coverage, pathway evidence |
 | Reference | Exact flags, defaults, files and version behavior | Commands, result paths, release notes |
 

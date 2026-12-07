@@ -19,10 +19,6 @@ standard library. External analyses need their configured tools/databases.
 | `python metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
 | `python metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
 | `python metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
-| `python run_metahopper_batch.py --help` | Sequential paired-read batches and publication; inspect project-specific defaults |
-
-The publisher is in the **separate viewer repository**:
-`python /path/to/metahopper-live/scripts/publish_reports.py --help`.
 
 ## Main pipeline flags
 

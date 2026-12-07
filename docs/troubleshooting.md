@@ -25,19 +25,15 @@ reassembling reads. Deleted intermediate segments/links are not fully recoverabl
 Duplicate exact matches, rotated circular sequences, GFA2 and unnamed paths can
 prevent safe mapping. See [graph scope and limits](graphs.md).
 
-## Report is updated locally but the client sees the old view
+## An extracted report shows old results
 
-Update both repository checkouts. Run the publisher without `--skip-refresh`,
-confirm the correct bucket and project prefix, and wait for successful upload.
-A `--dry-run` never updates S3. Viewer frontend changes additionally require a
-successful Amplify deployment. Confirm the account belongs to the intended
-project group. See [backend publication](backend.md#refresh-and-share-an-updated-viewer).
+[Refresh the report and ZIP](backend.md#refresh-a-local-report), then extract the new
+ZIP into a fresh folder and open its `metahopper_report.html`.
 
 ## Graph/FASTA downloads fail
 
-Publishing only HTML does not publish sequences. Use the asset-aware publisher.
-For graph nodes with no embedded/available source sequence, download the matching
-GFA and choose it locally in the graph dialog. Multi-segment report contigs are
+Extract the entire ZIP and keep its folder structure. For graph nodes that need
+a source sequence, select the matching GFA from the extracted folder in the graph dialog. Multi-segment report contigs are
 not silently substituted for selected source nodes. Missing `S` sequences or
 invalid lengths produce an explicit error instead of an incomplete FASTA.
 
@@ -75,7 +71,7 @@ See [resume and reuse](resume.md).
 The main pipeline can retain useful upstream results and record optional failures
 as warnings. Read `pipeline_status.json`, tool logs, annotation summaries and
 pathway `bin_qc.csv`; inspect the actual affected bins. Retry the failed module,
-then regenerate and publish. Missing quality/function values are not zeros.
+then regenerate the report and ZIP. Missing quality/function values are not zeros.
 
 ## Missing executables in a scheduled job
 
@@ -84,12 +80,10 @@ Configure absolute launcher paths when the scheduler does not initialize your
 interactive shell. `tools` entries are argument arrays, not shell commands.
 MAFFT/IQ-TREE and inspection tools must be on the calling environment's `PATH`.
 
-## Publication staging runs out of space
+## Report ZIP fails to build
 
-Choose `--staging-dir` on a filesystem with enough bytes and inodes for one
-sample's copied/compressed assets. The publisher stages one sample at a time.
-Retrying after resolving the error preserves earlier successful publications.
-Do not delete source graphs or provenance as a staging workaround.
+Check `portable_package.json` and free space on the run filesystem. See
+[portable sharing](sharing.md#compression) for package contents and failure behavior.
 
 ## Reporting a problem
 

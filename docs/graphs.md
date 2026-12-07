@@ -42,12 +42,11 @@ source orientation; it does not silently expand them to whole report contigs.
 Headers retain the source graph and segment ID so numeric IDs shared by separate
 graphs stay distinct.
 
-FASTA export reads the sample's published GFA, including gzip, or a local GFA
+FASTA export reads the packaged GFA, including gzip, or a local GFA
 associated with the source dropdown. An equally long report contig mapped to
 exactly one segment can also supply its sequence, with reverse-complement
 handling. Multi-segment paths and neighbour-only segments require source
-sequences. For large graphs published as download-only assets, download the
-source and choose it under **Local source graph for FASTA export**; it is read
+sequences. For large graphs, select the GFA from the extracted report folder under **Local source graph for FASTA export**; it is read
 locally in a stream. Missing sequences (`S ... *`), invalid lengths or unavailable
 source files produce an explicit error and no incomplete FASTA download.
 

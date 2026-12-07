@@ -31,7 +31,7 @@ Even `--skip-reassembly` produces `final/`.
 | `final/annotation/<rank>/` | Bakta outputs, normalized features, cache/status records |
 | `final/pathways/<rank>/` | PathwayGenie HMM results, component evidence and manifests |
 | `inspection/inspection.json` | Coverage/junction inspection and optional tree outcomes |
-| `assembly_graphs.final.json` | Graph catalogue when generated separately or by the publisher |
+| `assembly_graphs.final.json` | Graph catalogue when generated separately or during report generation |
 | `metahopper_report.html` | Interactive Bins, BinaRena and Annotation report |
 | `report_support/run_info.json`, `report_support/full_run.log` | Downloadable provenance and saved execution logs |
 
@@ -109,6 +109,4 @@ annotation results, not proof of evolutionary gene loss.
 
 Use the [viewer guide](viewer.md) for rank search, reset/back navigation, gene
 filters and run downloads; use the [graph guide](graphs.md) for node selection,
-source coverage and TSV/FASTA export. Share the complete report assets or publish
-with the [backend publisher](backend.md); a lone HTML file cannot provide all
-sequence and annotation downloads.
+source coverage and TSV/FASTA export. Share the [portable ZIP](sharing.md) to include the companion assets.

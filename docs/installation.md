@@ -128,7 +128,7 @@ git clone https://github.com/Middle-Author-Bioinformatics/MetaHopper.git \
 cd "$MH_INSTALL_DIR"
 mamba env create -f environment.yml
 mamba install -y -n metahopper-lean --override-channels \
-  -c conda-forge -c bioconda matplotlib umap-learn mafft iqtree awscli
+  -c conda-forge -c bioconda matplotlib umap-learn mafft iqtree
 
 mamba create -y -n mh-tiara --override-channels \
   -c conda-forge -c bioconda tiara
@@ -164,7 +164,7 @@ CheckM and phyloFlash database-dependent validation follows in steps 5–7.
 
 The base environment supplies fastp, MEGAHIT, Prodigal, DIAMOND, BWA, Bowtie2,
 samtools, minimap2, HMMER and the Python analysis dependencies. The additions
-above supply plotting, UMAP, reference-tree tools and AWS CLI. Tiara's trained
+above supply plotting, UMAP, and reference-tree tools. Tiara's trained
 models ship with its package. Keep the complete checkout together, including
 report JavaScript/CSS and `pathwaygenie/`.
 
@@ -367,7 +367,7 @@ python -c 'import numpy, sklearn, pysam, matplotlib, umap; print("Python depende
 python - <<'PY'
 import shutil
 tools = ['fastp', 'megahit', 'prodigal', 'diamond', 'bwa', 'bowtie2',
-         'bowtie2-build', 'samtools', 'minimap2', 'hmmsearch', 'mafft', 'aws']
+         'bowtie2-build', 'samtools', 'minimap2', 'hmmsearch', 'mafft']
 missing = [tool for tool in tools if not shutil.which(tool)]
 if not (shutil.which('iqtree2') or shutil.which('iqtree')):
     missing.append('iqtree2/iqtree')
@@ -415,9 +415,6 @@ does not annotate all eukaryotic bins. Custom reference trees also need your
 chosen reference genomes: project inputs, not a universal database. See
 [usage](usage.md) for existing assemblies, rescue settings and rank choices.
 
-AWS CLI is installed above, but **AWS credentials are needed only for publishing**
-to your hosted viewer. Analysis and portable HTML sharing work without AWS.
-
 ## Update an existing server
 
 Set `MH_INSTALL_DIR` to your existing checkout (the following is the default).
@@ -435,5 +432,5 @@ Do not routinely recreate working environments, redownload databases, or
 overwrite your site configuration. Install missing tools, review dependency
 changes, and rerun verification. Preserve the actual path/version of an existing
 working phyloFlash or Bakta database in your configuration. For code updates,
-see [what to refresh](backend.md#refresh-and-share-an-updated-viewer).
+see [what to refresh](backend.md#refresh-a-local-report).
 Historical recipes under `depracated/` are not the current installer.

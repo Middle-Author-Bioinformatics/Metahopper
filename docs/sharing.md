@@ -2,7 +2,7 @@
 
 MetaHopper creates **`RUN/metahopper_portable.zip`** alongside the HTML
 report. Recipients extract it and open `metahopper_report.html`; they need no
-MetaHopper installation, AWS credentials, account or local web server.
+MetaHopper installation, account or local web server.
 
 ## Create or refresh the ZIP
 
@@ -24,7 +24,6 @@ python "$HOME/bin/MetaHopper/metahopper_package.py" -i /path/to/RUN
 ```
 
 Use `--skip-portable` with the pipeline/report generator to produce HTML alone.
-AWS publication stages HTML separately and skips rebuilding the local ZIP.
 
 ## What is included?
 
@@ -72,8 +71,6 @@ GFA input needs browser `DecompressionStream` support, or prior decompression.
 Copy buttons work locally, with a clipboard fallback where supported. **BLASTP**
 and **BLASTN** need internet and transfer only the sequence whose button you
 clicked to NCBI's editable search form. They do not automatically start a search.
-The live dashboard also needs the matching metahopper-live update for its scoped
-BLAST bridge; the report iframe retains its network isolation.
 
 ## Compression
 

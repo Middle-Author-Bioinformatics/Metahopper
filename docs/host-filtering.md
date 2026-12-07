@@ -68,9 +68,4 @@ changing the host or pairing policy invalidates host subtraction and affected
 downstream results while compatible QC remains reusable. `--no-host` clears a
 saved host reference; omitting `--host` on resume keeps the saved setting.
 If no reads remain, the run stops before assembly and leaves the summary for review.
-Report regeneration or AWS publication alone does not perform subtraction.
-
-The paired-folder wrapper forwards `--host`, `--host-cache-dir` and
-`--host-keep-orphans` to each sample. Its project-specific sample exclusions and
-AWS publication still apply; inspect `--help` and `--plan` before using it.
-`--host` cannot be combined with its publication-only or existing-final-only modes.
+Report regeneration uses saved results. Apply host subtraction during analysis.

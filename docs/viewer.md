@@ -51,8 +51,7 @@ bar charts. Annotation always describes the rank actually annotated.
 If a rank summary is missing or incomplete, the report can recover entries from
 saved per-bin `result.json` records. Completed entries still require a matching
 current-bin sequence hash; stale genes are not embedded. This recovery reads
-existing outputs and does not run Bakta. Publishing alone cannot supply Bakta
-annotations that have never been generated.
+existing outputs and does not run Bakta.
 
 Pathways shows panel coverage and one **HMM hits & missing components** table.
 Its default view combines accepted hits with recorded missing components. The
@@ -71,11 +70,7 @@ definitions. Protein details and sequences open from the hit table. Original
 PathwayGenie files, component evidence and neighborhood results stay in the run
 directory; the report omits their separate tables and exhaustive file browser.
 
-Reports follow the system light/dark preference when opened standalone. The live
-dashboard’s persistent theme choice controls the hosted report, including canvas
-labels, SVG figures, tables, status badges and sequence dialogs. Regenerate and
-republish existing reports to embed component states and the new report styling;
-this reads saved outputs and does not rerun annotation or HMM searches.
+Reports follow the system light/dark preference. [Regenerate the report and ZIP](sharing.md#create-or-refresh-the-zip) to include updated visuals and saved results.
 
 ## Report navigation and run downloads
 
@@ -100,8 +95,3 @@ including `logs/commands.jsonl`, without truncation. Missing/deleted logs and
 terminal output never saved by the pipeline cannot be reconstructed. The log link
 is omitted when no saved execution logs exist. These files are regenerated from
 saved outputs; generating them does not rerun scientific stages or edit inputs.
-
-The live publisher stages both files under the same private sample asset rules as
-FASTA/annotation downloads. Update both repositories and republish to add these
-downloads to existing reports. The viewer can apply navigation, hover and visual
-cleanup to recognized older reports before their HTML is republished.

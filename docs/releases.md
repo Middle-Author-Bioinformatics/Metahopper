@@ -28,8 +28,7 @@ as proof of the new policy. See [read QC](read-qc.md) before resuming an old run
 
 Report generation creates a results-only ZIP with a 1000 MB compressed default
 limit, bin FASTAs, graph sources, linked annotation and provenance. Gene and
-pathway dialogs add copy and NCBI BLAST controls; the hosted BLAST bridge requires
-the companion viewer update. BinaRena adds explicit zoom buttons and Clear
+pathway dialogs add copy and NCBI BLAST controls. BinaRena adds explicit zoom buttons and Clear
 selection. Graph components can be explored independently. An experimental,
 bounded k-mer recruiter is available only for explicitly named bins.
 

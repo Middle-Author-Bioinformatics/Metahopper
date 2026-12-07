@@ -1,5 +1,5 @@
 site_name: MetaHopper
-site_description: Installation, analysis, results and server operations for MetaHopper
+site_description: Installation, analysis, results and local report sharing for MetaHopper
 repo_url: https://github.com/Middle-Author-Bioinformatics/MetaHopper
 edit_uri: edit/main/docs/
 theme:
@@ -40,7 +40,7 @@ nav:
           - PathwayGenie: pathways.md
           - Gene content: gene-content.md
   - Operations:
-      - Publishing reports: backend.md
+      - Server use and local reports: backend.md
       - Resume and reuse: resume.md
       - Troubleshooting: troubleshooting.md
   - Reference:

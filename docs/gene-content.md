@@ -4,7 +4,7 @@
 gene-content matrices: genes across columns, samples/bins down rows, and colours
 for gene status, with category strips when supplied. It runs on saved outputs and never repeats assembly,
 classification or annotation. This creates a separate cohort report; it does not
-change the per-sample metahopper-live report or publish the cohort automatically.
+change the per-sample reports.
 
 Import the published SymCap-format table directly:
 
