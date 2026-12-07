@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare gene-content tables or saved MetaHopper bin annotations without rerunning analysis.
+"""Validate and compare saved MetaHopper annotations/HMMs, or import a gene-content table.
 
 SymCap classifications are preserved as source calls. Annotation-only comparisons
 use exact gene symbols and distinguish not detected from confirmed absence.
@@ -18,7 +18,9 @@ from pathlib import Path
 STATES = {'Functional': 'Source-classified functional', 'Putative': 'Uncertain / partial',
           'Pseudogene': 'Flagged pseudogene', 'Absent': 'Source-classified absent',
           'Detected': 'Detected annotation / copies', 'Not detected': 'Not detected in annotation',
-          'Not assessed': 'Not assessed', 'Not assayed': 'Not assayed', 'Candidate hit': 'Candidate / review HMM hit'}
+          'Not assessed': 'Analysis unavailable', 'Not assayed': 'Outside assay scope',
+          'Bin not recovered': 'Bin not recovered', 'Outside Bakta scope': 'Outside Bakta scope',
+          'Candidate hit': 'Candidate / review HMM hit'}
 NOTE = ('Annotation matches use exact gene symbols, not inferred orthology. Not detected is not evidence of gene loss. '
         'Functional and absent classifications imported from a curated table remain the source authors’ calls. '
         'Taxonomic bins can contain multiple genomes or strains.')
@@ -35,7 +37,7 @@ def color(category):
 
 def fill(state, category):
     return {'Absent': '#ffffff', 'Not detected': '#e5eaee', 'Not assessed': '#b7c4ce',
-            'Pseudogene': '#c99a35', 'Putative': '#9d83b4', 'Detected': '#287f79', 'Functional': '#205f5a', 'Not assayed': '#e5d9c5', 'Candidate hit': '#7a9cbd'}.get(state, color(category))
+            'Pseudogene': '#c99a35', 'Putative': '#9d83b4', 'Detected': '#287f79', 'Functional': '#205f5a', 'Not assayed': '#e5d9c5', 'Bin not recovered': '#f2f4f5', 'Outside Bakta scope': '#e5d9c5', 'Candidate hit': '#7a9cbd'}.get(state, color(category))
 
 
 def read_panel(path):
@@ -101,8 +103,16 @@ def run_metadata(runs, rank, stage):
     from metahopper_report import RunLayout, collect_bins
     if len({p.name for p in runs}) != len(runs):
         raise ValueError('Run folder names must be unique within a comparison')
-    return [(run, RunLayout(run, stage), {r['bin']: r for r in collect_bins(RunLayout(run, stage), False)
-                                         if r['rank'] == rank}) for run in runs]
+    records = []
+    for run in runs:
+        missing_final = stage == 'final' and not (run / 'final/bins').is_dir()
+        layout = RunLayout(run, 'preliminary' if missing_final else stage)
+        if missing_final:
+            # Keep interrupted samples in the audit. Never fall back to their
+            # preliminary bins when a final comparison was requested.
+            layout.stage, layout.base, layout.bins_dir = 'final', run / 'final', run / 'final/bins'
+        records.append((run, layout, {r['bin']: r for r in collect_bins(layout, False) if r['rank'] == rank}))
+    return records
 
 
 def observations(records, rank, bins):
@@ -112,6 +122,7 @@ def observations(records, rank, bins):
     observed = []
     for run, layout, metrics in records:
         summaries = [r for r in collect_annotation_rows(layout) if r.get('rank') == rank and r.get('bin') in bins]
+        summary_by_bin = {r['bin']: r for r in summaries}
         features = {b['bin']: b for b in collect_features(layout, summaries)['bins']}
         for name in bins:
             path = layout.bins_dir / rank / (name + '.fasta')
@@ -121,6 +132,27 @@ def observations(records, rank, bins):
                       'Bin not recovered in this sample; no gene-absence inference' if not path.is_file() else
                       str(item.get('error') or 'No current completed annotation for this bin') if item else
                       'No current completed annotation for this bin')
+            if not assessed and path.is_file() and name in summary_by_bin:
+                summary = summary_by_bin[name]
+                reason += '; ' + str(summary.get('status')) + ': ' + str(summary.get('reason') or summary.get('error') or '')
+            applicable = True
+            if path.is_file() and summary_by_bin.get(name, {}).get('status') == 'skipped':
+                # Accept only an explicit non-bacterial scope skip verified
+                # against this FASTA. Unknown taxonomy and other skips need action.
+                try:
+                    modules_path = layout.base / 'annotation' / rank / name / 'modules.json'
+                    if not modules_path.resolve().is_relative_to(layout.root.resolve()):
+                        raise ValueError('Annotation metadata points outside its run')
+                    modules = json.loads(modules_path.read_text())
+                    skipped = modules.get('bakta', {})
+                    domains = skipped.get('reason', '').removeprefix('Bakta requires bacterial bins; observed domains: ').split(',')
+                    if (skipped.get('status') == 'skipped'
+                            and skipped.get('reason', '').startswith('Bakta requires bacterial bins; observed domains: ')
+                            and set(domains) <= {'Archaea', 'Eukaryota', 'Viruses'}
+                            and modules.get('input_sha256') == hashlib.sha256(path.read_bytes()).hexdigest()):
+                        applicable = False
+                except (OSError, ValueError, TypeError, AttributeError):
+                    pass
             gene_hits = {}
             if assessed:
                 for row, detail in zip(item['features'], item['details']):
@@ -132,6 +164,8 @@ def observations(records, rank, bins):
             quality = metrics.get(name, {})
             meta = dict(id=run.name + '/' + name, sample=run.name, bin=name,
                         status='assessed' if assessed else 'not assessed', annotation_note=reason,
+                        bin_recovered=path.is_file(),
+                        annotation_applicable=applicable,
                         completeness_percent=quality.get('completeness_percent'),
                         contamination_percent=quality.get('contamination_percent'),
                         length_bp=quality.get('total_length_bp'), gc_percent=quality.get('GC_percent'),
@@ -163,7 +197,11 @@ def comparison(observed, panel=()):
         for gene in genes:
             calls = hits.get(gene['id'], [])
             evidence_hits = []
-            if meta['status'] != 'assessed':
+            if meta.get('bin_recovered') is False:
+                state, evidence = 'Bin not recovered', meta['annotation_note']
+            elif meta.get('annotation_applicable') is False:
+                state, evidence = 'Outside Bakta scope', meta['annotation_note']
+            elif meta['status'] != 'assessed':
                 state, evidence = 'Not assessed', meta['annotation_note']
             elif not calls:
                 state, evidence = 'Not detected', 'No exact gene-symbol match; no absence or orthology inference'
@@ -194,13 +232,13 @@ def from_runs(runs, rank='genus', bins=(), stage='final', panel=()):
     return data
 
 
-def build_cohort(runs, bins=(), minimum=20, stage='final', panel=()):
+def build_cohort(runs, bins=(), minimum=20, stage='final', panel=(), _inputs=None):
     """Select a genus once by its best saved CheckM score; retain all sample rows."""
     if not math.isfinite(minimum) or not 0 <= minimum <= 100:
         raise ValueError('Minimum completeness must be between 0 and 100')
     if any(not n or Path(n).name != n or n in ('.', '..') for n in bins):
         raise ValueError('Bin names must be single filename components')
-    records = run_metadata(runs, 'genus', stage)
+    records = _inputs['records'] if _inputs else run_metadata(runs, 'genus', stage)
     names = sorted(set(bins) or {name for _, _, metrics in records for name in metrics})
     selection, selected = [], []
     for name in names:
@@ -217,9 +255,9 @@ def build_cohort(runs, bins=(), minimum=20, stage='final', panel=()):
         if qualifies: selected.append(name)
     if not selected:
         raise ValueError(f'No named genus has saved CheckM completeness >{minimum:g}%. Run CheckM, or use --bins to select a comparison explicitly.')
-    observed = observations(records, 'genus', selected)
+    observed = _inputs['observed'] if _inputs else observations(records, 'genus', selected)
     from metahopper_gene_content_hmm import load_results, comparison as hmm_comparison
-    hmm_results = load_results(records)
+    hmm_results = _inputs['hmm_results'] if _inputs else load_results(records)
     comparisons = []
     for name in selected:
         data = comparison([(meta, hits) for meta, hits in observed if meta['bin'] == name], panel)
@@ -227,7 +265,8 @@ def build_cohort(runs, bins=(), minimum=20, stage='final', panel=()):
         comparisons.append(dict(key=name, label=name.replace('_', ' '), data=data, hmm=hmm_comparison(data, hmm_results), **item))
     return dict(schema='metahopper-gene-content-cohort-1', mode='dual-evidence-cohort', rank='genus',
                 minimum_completeness=minimum, selection_mode='explicit' if bins else 'best-sample-completeness',
-                samples=[p.name for p in runs], comparisons=comparisons, selection=selection, note=NOTE)
+                samples=[p.name for p in runs], comparisons=comparisons, selection=selection, note=NOTE,
+                **({'validation': _inputs['validation']} if _inputs else {}))
 
 
 def order_columns(data, by_category=True, exclude_trna=False, exclude_uncharacterized=False):
@@ -239,7 +278,9 @@ def order_columns(data, by_category=True, exclude_trna=False, exclude_uncharacte
 
 
 def state_label(data, state):
-    return 'Accepted HMM hit' if data.get('mode') == 'pathway-hmm' and state == 'Detected' else STATES[state]
+    if data.get('mode') == 'pathway-hmm':
+        return {'Detected': 'Accepted HMM hit', 'Not detected': 'No qualifying HMM hit'}.get(state, STATES[state])
+    return STATES[state]
 
 
 def matrix_svg(data, title='Gene-content comparison'):
@@ -320,11 +361,24 @@ def report_html(data, svg, title):
     categories = {g['category'] for matrix in matrices for g in matrix['genes'] if g['category'] != 'Unassigned'}
     payload = json.dumps(dict(data, category_colors={c: color(c) for c in sorted(categories)}),
                          separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
+    validation = data.get('validation')
+    audit_html = ''
+    if validation:
+        passed = validation['passed']
+        audit_html = ('<section class="validation ' + ('passed' if passed else 'incomplete') + '"><h2>' +
+                      ('Analysis validation passed' if passed else 'INCOMPLETE ANALYSES — exported with explicit override') +
+                      '</h2><p>' + esc(str(len(validation['samples']))) + ' samples checked; ' + esc(validation['errors']) +
+                      ' errors. ' + esc(validation['scope']) + '.</p><details' + ('' if passed else ' open') +
+                      '><summary>Sample-by-sample analysis audit</summary><div class="audit-scroll"><table><thead><tr>' +
+                      ''.join('<th>' + k + '</th>' for k in ('Sample', 'Bin', 'Analysis', 'Status', 'Details')) +
+                      '</tr></thead><tbody>' + ''.join('<tr>' + ''.join('<td>' + esc(row[key]) + '</td>' for key in
+                      ('sample', 'bin', 'analysis', 'status', 'detail')) + '</tr>' for row in validation['rows']) +
+                      '</tbody></table></div></details></section>')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>' + esc(title) + '</title><style>' + css + '</style></head><body>'
             '<header class="masthead"><div class="brand">MetaHopper <span>COMPARATIVE GENOMICS</span></div>'
             '<h1>' + esc(title) + '</h1><p>Genes or HMM components across columns. Samples down rows. Evidence behind every cell.</p></header>'
-            '<main id="gene-content-app"><noscript>Enable JavaScript to explore this matrix. SVG and TSV exports are available beside this HTML.</noscript></main>'
+            + audit_html + '<main id="gene-content-app"><noscript>Enable JavaScript to explore this matrix. SVG and TSV exports are available beside this HTML.</noscript></main>'
             '<div id="matrix-tooltip" class="tooltip" role="tooltip" hidden></div>'
             '<script type="application/json" id="data">' + payload + '</script><script>' + js + '</script></body></html>')
 
@@ -361,15 +415,19 @@ def export_plot(data, path, title='Gene-content comparison'):
 
 def write_outputs(data, output, title='Gene-content comparison', pdf=False, png=False):
     output = Path(output)
+    if data.get('validation'):
+        from metahopper_gene_content_validation import write_validation
+        write_validation(data['validation'], output)
     if 'comparisons' in data:
         if not data['comparisons']: raise ValueError('Comparison has no eligible genera')
         output.mkdir(parents=True, exist_ok=True)
         for i, item in enumerate(data['comparisons']):
             slug = ''.join(c if c.isalnum() or c in '-_' else '_' for c in item['key'])[:100]
             folder = output / 'taxa' / (f'{i+1:03d}-' + slug)
-            write_outputs(item['data'], folder, title + ' / ' + item['label'] + ' / Bakta', pdf, png)
+            audit = {'validation': data['validation']} if data.get('validation') else {}
+            write_outputs(dict(item['data'], **audit), folder, title + ' / ' + item['label'] + ' / Bakta', pdf, png)
             if item.get('hmm'):
-                write_outputs(item['hmm'], folder / 'pathwaygenie', title + ' / ' + item['label'] + ' / PathwayGenie HMMs', pdf, png)
+                write_outputs(dict(item['hmm'], **audit), folder / 'pathwaygenie', title + ' / ' + item['label'] + ' / PathwayGenie HMMs', pdf, png)
         svg = cohort_svg(data, title)
         (output / 'gene_content_hmm.svg').write_text(cohort_svg(data, title + ' / PathwayGenie HMMs', 'hmm'))
         (output / 'gene_content_hmm.tsv').write_text(long_tsv(data, 'hmm'))
@@ -404,18 +462,35 @@ def main():
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--pdf', action='store_true', help='Also export PDF; requires matplotlib')
     parser.add_argument('--png', action='store_true', help='Also export PNG; requires matplotlib')
+    parser.add_argument('--check-only', action='store_true', help='Validate saved analyses and write a sample/bin audit without generating a dashboard')
+    parser.add_argument('--allow-incomplete', action='store_true', help='Explicitly export despite validation errors; the report is marked incomplete')
     args = parser.parse_args()
     try:
         if args.symcap_table:
+            if args.check_only or args.allow_incomplete: raise ValueError('Analysis validation applies to saved runs, not curated-table imports')
             if args.panel:raise ValueError('--panel applies to saved-run comparisons, not curated-table imports')
             data = import_symcap(args.symcap_table)
         else:
-            runs = args.run or sorted(p for p in args.source.iterdir() if p.is_dir() and (p / ('final/bins' if args.bin_set == 'final' else 'bins')).is_dir())
+            runs = args.run or sorted(p for p in args.source.iterdir() if p.is_dir() and (
+                (p / 'run.json').is_file() or (p / ('final/bins' if args.bin_set == 'final' else 'bins')).is_dir()))
+            runs = [p.resolve() for p in runs]
+            from metahopper_gene_content_validation import inspect_runs, write_validation, summary
+            inputs = inspect_runs(runs, args.rank, args.bin_set, args.bins.split(',') if args.bins else (), require_quality=not args.bins)
+            audit = inputs['validation']
+            write_validation(audit, args.output)
+            print(summary(audit), flush=True)
+            if not audit['passed'] and (not args.allow_incomplete or args.check_only):
+                raise ValueError('Required analyses are missing, failed or stale. See ' + str(args.output / 'analysis_validation.tsv') +
+                                 '. No dashboard was generated or refreshed. Complete the listed analyses, then repeat this command.')
+            if args.check_only:
+                print('Saved analysis audit: ' + str(args.output / 'analysis_validation.tsv'))
+                return
             if args.rank != 'genus':
                 if not args.bins: raise ValueError('Automatic completeness selection uses genus; specify --bins for another rank')
-                data = from_runs([p.resolve() for p in runs], args.rank, args.bins.split(','), args.bin_set, read_panel(args.panel))
+                data = from_runs(runs, args.rank, args.bins.split(','), args.bin_set, read_panel(args.panel))
+                data['validation'] = audit
             else:
-                data = build_cohort([p.resolve() for p in runs], args.bins.split(',') if args.bins else (), args.min_completeness, args.bin_set, read_panel(args.panel))
+                data = build_cohort(runs, args.bins.split(',') if args.bins else (), args.min_completeness, args.bin_set, read_panel(args.panel), _inputs=inputs)
         if 'comparisons' in data:
             for item in data['comparisons']:
                 item['data'] = order_columns(item['data'], args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)

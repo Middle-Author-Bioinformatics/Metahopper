@@ -7,9 +7,11 @@
     Pseudogene: "Flagged pseudogene",
     Putative: "Uncertain / partial",
     "Not detected": "Not detected",
-    "Not assessed": "Not assessed",
+    "Not assessed": "Analysis unavailable",
+    "Bin not recovered": "Bin not recovered",
+    "Outside Bakta scope": "Outside Bakta scope",
     Absent: "Source absent",
-    "Not assayed": "Not assayed",
+    "Not assayed": "Outside assay scope",
     "Candidate hit": "Candidate / review hit",
   };
   const COLORS = {
@@ -21,6 +23,8 @@
     "Not assessed": "#b7c4ce",
     Absent: "#ffffff",
     "Not assayed": "#e5d9c5",
+    "Bin not recovered": "#f2f4f5",
+    "Outside Bakta scope": "#e5d9c5",
     "Candidate hit": "#7a9cbd",
   };
   const HELP = {
@@ -32,17 +36,26 @@
     "Not detected":
       "No exact gene-name match in a current annotation. This does not establish biological absence.",
     "Not assessed":
-      "Annotation unavailable or stale, or this bin was not recovered.",
+      "Required annotation results are missing, failed or stale. See the analysis audit.",
+    "Bin not recovered":
+      "No bin for this genus was recovered in this sample; this is not a missing analysis or a gene-absence call.",
     Absent:
       "Classified as absent by the imported source; not inferred by this exporter.",
   };
+  HELP["Outside Bakta scope"] =
+    "Bakta supports bacterial bins. A saved scope skip was verified against the current FASTA; this is not a missing analysis.";
   HELP["Not assayed"] =
     "This component was outside the configured assay, or only fusion evidence was searched.";
   HELP["Candidate hit"] =
     "A review/candidate hit was recorded, without accepted component evidence.";
   const isHMM = (data) => data.mode === "pathway-hmm";
   const labelFor = (data, state) =>
-    isHMM(data) && state === "Detected" ? "Accepted HMM hit" : LABELS[state];
+    isHMM(data)
+      ? {
+          Detected: "Accepted HMM hit",
+          "Not detected": "No qualifying HMM hit",
+        }[state] || LABELS[state]
+      : LABELS[state];
   const helpFor = (data, state) =>
     isHMM(data)
       ? {
@@ -142,7 +155,15 @@
         return (
           !options.variable ||
           new Set(
-            states.filter((s) => s !== "Not assessed" && s !== "Not assayed"),
+            states.filter(
+              (s) =>
+                ![
+                  "Not assessed",
+                  "Not assayed",
+                  "Bin not recovered",
+                  "Outside Bakta scope",
+                ].includes(s),
+            ),
           ).size > 1
         );
       });
@@ -448,7 +469,7 @@
       ? `At least one sample has saved CheckM completeness above ${D.minimum_completeness}%. All samples are then retained for comparison.`
       : "Explicitly selected comparison. Completeness was not used to filter these uploaded or selected rows.";
   E("gene-content-app").innerHTML =
-    `<div class="shell"><section class="stats" aria-label="Comparison summary"><div class="stat"><strong>${G.length}</strong><span>${D.comparisons ? "Included genera" : "Selected lineage"}</span></div><div class="stat"><strong>${sampleNames.length}</strong><span>Samples in this comparison</span></div><div class="stat"><strong id="stat-genes"></strong><span id="unit-label">Genes in selected genus</span></div><div class="stat"><strong id="stat-assessed"></strong><span>Assessed sample rows</span></div></section><div class="workspace"><aside class="sidebar"><span class="eyebrow">COMPARE WITHIN A LINEAGE</span><h2>Symbiont genera</h2><input id="taxon-search" aria-label="Find a genus" placeholder="Find a genus…" type="search"><nav id="taxa" class="taxa" aria-label="Symbiont genera"></nav><p class="sidebar-note">${escape(selectionText)}</p></aside><section class="panel"><div class="panel-heading"><div><span class="eyebrow">GENE-CONTENT MATRIX</span><h2 id="active-name"></h2><p id="active-note"></p></div><div class="export-buttons"><button class="button" id="export-tsv">Evidence TSV</button><button class="button primary" id="export-svg">Export SVG</button><button class="button primary" id="export-png">Export PNG</button></div></div><div class="evidence-switch" role="tablist" aria-label="Evidence source"><button id="basis-annotation" role="tab">Bakta annotations</button><button id="basis-hmm" role="tab">PathwayGenie HMMs</button></div><p id="export-status" class="export-status" role="status" hidden></p><div class="controls"><label><span id="query-label">Find a gene</span><input id="genes" type="search" placeholder="e.g. hisG or rpl"></label><label>Find a sample<input id="genomes" type="search" placeholder="Sample name…"></label><label><span id="state-filter-label">Genes with a call</span><select id="state"><option value="">All statuses</option></select></label><label id="category-control" hidden><span id="category-label">Functional category</span><select id="category"><option value="">All categories</option></select></label></div><div class="control-bottom"><label><input id="variable" type="checkbox">Show varying calls only</label><div class="zoom"><span>Column width</span><button class="button" id="zoom-out" aria-label="Narrower columns">−</button><button class="button" id="zoom-in" aria-label="Wider columns">+</button><button class="button" id="fit">Fit</button><button class="button" id="reset">Reset filters</button></div></div><div class="legend" id="state-legend" aria-label="Gene status legend"></div><div class="legend" id="category-legend" aria-label="Functional category legend" hidden></div><div class="category-note" id="category-note"></div><div class="matrix-summary"><span id="count" role="status"></span><span>Hover for details · click or Enter to pin evidence</span></div><div id="empty" class="empty" hidden></div><div class="matrix-scroll" id="matrix-scroll"><div class="matrix-space" id="matrix-space"><canvas id="matrix" class="matrix-canvas" tabindex="0" aria-label="Interactive gene-content matrix"></canvas></div></div><section class="evidence" id="evidence" aria-label="Pinned gene evidence" hidden></section><div class="footnote" id="view-note">Matching gene names are compared within each genus. Not detected is an annotation result, not confirmed gene loss. Pseudogene flags and partial calls preserve the saved annotation; they do not establish experimental function. Genus bins may include more than one genome or strain.</div></section></div><details class="selection-audit" id="selection-audit" hidden><summary>Genus selection and completeness evidence</summary><div class="audit-scroll" id="audit"></div></details><footer class="footer">Self-contained report · No installation or network connection required · Exports use the currently visible samples and genes.</footer></div>`;
+    `<div class="shell"><section class="stats" aria-label="Comparison summary"><div class="stat"><strong>${G.length}</strong><span>${D.comparisons ? "Included genera" : "Selected lineage"}</span></div><div class="stat"><strong>${sampleNames.length}</strong><span>Samples in this comparison</span></div><div class="stat"><strong id="stat-genes"></strong><span id="unit-label">Genes in selected genus</span></div><div class="stat"><strong id="stat-assessed"></strong><span>Assessed sample rows</span></div></section><div class="workspace"><aside class="sidebar"><span class="eyebrow">COMPARE WITHIN A LINEAGE</span><h2>Symbiont genera</h2><input id="taxon-search" aria-label="Find a genus" placeholder="Find a genus…" type="search"><nav id="taxa" class="taxa" aria-label="Symbiont genera"></nav><p class="sidebar-note">${escape(selectionText)}</p></aside><section class="panel"><div class="panel-heading"><div><span class="eyebrow">GENE-CONTENT MATRIX</span><h2 id="active-name"></h2><p id="active-note"></p></div><div class="export-buttons"><button class="button" id="export-tsv">Evidence TSV</button><button class="button primary" id="export-svg">Export SVG</button><button class="button primary" id="export-png">Export PNG</button></div></div><div class="evidence-switch" role="tablist" aria-label="Evidence source"><button id="basis-annotation" role="tab">Bakta annotations</button><button id="basis-hmm" role="tab">PathwayGenie HMMs</button></div><p id="export-status" class="export-status" role="status" hidden></p><div class="controls"><label><span id="query-label">Find a gene</span><input id="genes" type="search" placeholder="e.g. hisG or rpl"></label><label>Find a sample<input id="genomes" type="search" placeholder="Sample name…"></label><label><span id="state-filter-label">Genes with a call</span><select id="state"><option value="">All statuses</option></select></label><label id="category-control" hidden><span id="category-label">Functional category</span><select id="category"><option value="">All categories</option></select></label></div><div class="control-bottom"><label><input id="variable" type="checkbox">Show varying calls only</label><div class="zoom"><span>Column width</span><button class="button" id="zoom-out" aria-label="Narrower columns">−</button><button class="button" id="zoom-in" aria-label="Wider columns">+</button><button class="button" id="fit">Fit</button><button class="button" id="reset">Reset filters</button></div></div><div class="legend" id="state-legend" aria-label="Gene status legend"></div><div class="legend" id="category-legend" aria-label="Functional category legend" hidden></div><div class="category-note" id="category-note"></div><details class="assay-limitations" id="assay-limitations" hidden><summary id="assay-summary"></summary><p>These components are excluded from this comparison because the saved panels do not fully assay them across recovered, assessed bins. These are library limitations, not missing result files. Repeating the same search will not fix a missing or insufficiently specific model.</p><div class="audit-scroll" id="assay-list"></div></details><div class="matrix-summary"><span id="count" role="status"></span><span>Hover for details · click or Enter to pin evidence</span></div><div id="empty" class="empty" hidden></div><div class="matrix-scroll" id="matrix-scroll"><div class="matrix-space" id="matrix-space"><canvas id="matrix" class="matrix-canvas" tabindex="0" aria-label="Interactive gene-content matrix"></canvas></div></div><section class="evidence" id="evidence" aria-label="Pinned gene evidence" hidden></section><div class="footnote" id="view-note">Matching gene names are compared within each genus. Not detected is an annotation result, not confirmed gene loss. Pseudogene flags and partial calls preserve the saved annotation; they do not establish experimental function. Genus bins may include more than one genome or strain.</div></section></div><details class="selection-audit" id="selection-audit" hidden><summary>Genus selection and completeness evidence</summary><div class="audit-scroll" id="audit"></div></details><footer class="footer">Self-contained report · No installation or network connection required · Exports use the currently visible samples and genes.</footer></div>`;
   const canvas = E("matrix"),
     ctx = canvas.getContext("2d"),
     scroller = E("matrix-scroll"),
@@ -770,6 +791,7 @@
           "Not detected",
           "Not assayed",
           "Not assessed",
+          "Bin not recovered",
         ]
       : [
           "Detected",
@@ -777,6 +799,8 @@
           "Putative",
           "Not detected",
           "Not assessed",
+          "Bin not recovered",
+          "Outside Bakta scope",
           ...["Functional", "Absent"].filter((s) => states.has(s)),
         ];
     E("state-legend").innerHTML =
@@ -784,11 +808,33 @@
       (isHMM(d) ? "HMM status" : "Gene status") +
       "</span>" +
       legendStates
+        .filter((s) => states.has(s))
         .map(
           (s) =>
             `<span class="legend-item" title="${escape(helpFor(d, s))}"><i class="swatch ${["Not assessed", "Putative"].includes(s) ? "hatch" : ""}" style="background-color:${COLORS[s]}"></i>${escape(labelFor(d, s))}</span>`,
         )
         .join("");
+    const exclusions = d.excluded_components || [];
+    E("assay-limitations").hidden = !exclusions.length;
+    E("assay-summary").textContent =
+      exclusions.length + " components excluded: assay limitations";
+    E("assay-list").innerHTML =
+      "<table><thead><tr><th>Component</th><th>Sample</th><th>Reason</th></tr></thead><tbody>" +
+      exclusions
+        .flatMap((gene) =>
+          gene.reasons.map(
+            (r) =>
+              "<tr><td>" +
+              escape(gene.id) +
+              "</td><td>" +
+              escape(r.sample) +
+              "</td><td>" +
+              escape(r.reason) +
+              "</td></tr>",
+          ),
+        )
+        .join("") +
+      "</tbody></table>";
     const cats = [...new Set(d.genes.map((g) => g.category))].sort(),
       assigned = cats.filter((c) => c !== "Unassigned");
     E("category-control").hidden = !assigned.length;
