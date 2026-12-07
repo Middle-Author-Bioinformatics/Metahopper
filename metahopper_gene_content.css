@@ -531,3 +531,40 @@ input::placeholder {
     font-size: 25px;
   }
 }
+.evidence-switch {
+  display: flex;
+  gap: 6px;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--line);
+  background: #f6f9f8;
+  flex-wrap: wrap;
+}
+.evidence-switch button {
+  border: 1px solid #cbdad7;
+  border-radius: 6px;
+  padding: 9px 15px;
+  color: #496970;
+  background: white;
+  font-size: 12px;
+  font-weight: 600;
+}
+.evidence-switch button[aria-selected="true"] {
+  color: white;
+  background: #287f79;
+  border-color: #287f79;
+}
+.export-status {
+  margin: 0;
+  padding: 10px 24px;
+  background: #edf5f1;
+  font-size: 11px;
+  color: #335e62;
+  line-height: 1.5;
+}
+.export-buttons {
+  flex-wrap: wrap;
+}
+.button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}

@@ -96,3 +96,63 @@ try {
 console.log(
   "Gene-content dashboard: sample/gene/status/category filters, hover identity, filtered SVG/TSV exports and offline HTML passed",
 );
+// Evidence-source switching must not manufacture HMM calls from annotation rows.
+const hmm = {
+  ...data,
+  mode: "pathway-hmm",
+  genes: [
+    {
+      id: "component_A",
+      type: "HMM component",
+      category: "Synthetic pathway",
+      models: ["PROFILE_A"],
+    },
+  ],
+  matrix: data.genomes.map((_, i) => [
+    {
+      state: i === 0 ? "Detected" : i === 1 ? "Not assayed" : "Not assessed",
+      copies: i === 0 ? 1 : null,
+      evidence: "Saved HMM call",
+      assay_scope: i === 1 ? "not_assayed" : "targeted",
+      hits:
+        i === 0
+          ? [
+              {
+                model_accession: "PROFILE_A",
+                status: "accepted",
+                target_call: "specific",
+                sequence_evalue: "1e-30",
+                sequence_bit_score: "101",
+                hmm_coverage: 0.9,
+              },
+            ]
+          : [],
+    },
+  ]),
+};
+assert.equal(api.getMatrix({ data, hmm }, "annotation").mode, data.mode);
+assert.equal(api.getMatrix({ data, hmm }, "hmm").genes[0].id, "component_A");
+assert.equal(api.getMatrix({ data }, "hmm").genes.length, 0);
+assert(
+  api
+    .getMatrix({ data }, "hmm")
+    .genomes.every((g) => g.status === "not assessed"),
+);
+const hmmInfo = api.cellInfo(hmm, 0, 0);
+assert(hmmInfo.rows.some((r) => r[0] === "Models" && r[1] === "PROFILE_A"));
+assert(hmmInfo.rows.some((r) => r[0] === "E-values" && r[1] === "1e-30"));
+assert(hmmInfo.rows.some((r) => r[0] === "HMM coverage" && r[1] === "90.0%"));
+assert.equal(api.labelFor(hmm, "Detected"), "Accepted HMM hit");
+const hmmSVG = api.svgExport(hmm, { rows: [0], cols: [0] }, "HMM source");
+assert(hmmSVG.includes("Accepted HMM hit"));
+assert(hmmSVG.includes("Synthetic pathway"));
+assert(hmmSVG.includes("PathwayGenie HMM"));
+assert(
+  api.tsvExport(hmm, { rows: [0], cols: [0] }).includes("PathwayGenie HMMs"),
+);
+assert.equal(api.pngScale(1000, 500), 2);
+assert(api.pngScale(100000, 20000) < 1);
+assert(api.pngScale(100000, 20000) * 100000 <= 16384);
+console.log(
+  "Dual evidence sources: isolated data, unavailable HMM handling, model/score hover, full filtered SVG and PNG scaling passed",
+);

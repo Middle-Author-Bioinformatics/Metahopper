@@ -9,6 +9,8 @@
     "Not detected": "Not detected",
     "Not assessed": "Not assessed",
     Absent: "Source absent",
+    "Not assayed": "Not assayed",
+    "Candidate hit": "Candidate / review hit",
   };
   const COLORS = {
     Functional: "#205f5a",
@@ -18,6 +20,8 @@
     "Not detected": "#e5eaee",
     "Not assessed": "#b7c4ce",
     Absent: "#ffffff",
+    "Not assayed": "#e5d9c5",
+    "Candidate hit": "#7a9cbd",
   };
   const HELP = {
     Functional: "Classified as functional by the imported source.",
@@ -32,6 +36,59 @@
     Absent:
       "Classified as absent by the imported source; not inferred by this exporter.",
   };
+  HELP["Not assayed"] =
+    "This component was outside the configured assay, or only fusion evidence was searched.";
+  HELP["Candidate hit"] =
+    "A review/candidate hit was recorded, without accepted component evidence.";
+  const isHMM = (data) => data.mode === "pathway-hmm";
+  const labelFor = (data, state) =>
+    isHMM(data) && state === "Detected" ? "Accepted HMM hit" : LABELS[state];
+  const helpFor = (data, state) =>
+    isHMM(data)
+      ? {
+          Detected:
+            "Accepted HMM component evidence. Model specificity and activity require separate interpretation.",
+          "Not detected":
+            "The component was assayed, with no accepted HMM hit. This does not establish biological absence.",
+          "Not assessed":
+            "Current input-verified HMM results are unavailable for this bin.",
+        }[state] || HELP[state]
+      : HELP[state];
+  function getMatrix(item, basis = "annotation", categoryColors = {}) {
+    const available =
+      basis === "hmm"
+        ? item.hmm || (isHMM(item.data) ? item.data : null)
+        : !isHMM(item.data)
+          ? item.data
+          : null;
+    if (available) return { ...available, category_colors: categoryColors };
+    const message =
+      basis === "hmm"
+        ? "No saved PathwayGenie results are included in this comparison. Run PathwayGenie and regenerate from the saved sample directories."
+        : "Bakta annotation evidence is not included in this standalone HMM export.";
+    return {
+      schema: "metahopper-gene-content-1",
+      mode: basis === "hmm" ? "pathway-hmm" : "annotation-symbols",
+      genes: [],
+      genomes: item.data.genomes.map((g) => ({
+        ...g,
+        status: "not assessed",
+        annotation_note: message,
+      })),
+      matrix: item.data.genomes.map(() => []),
+      note: message,
+      unavailable_reason: message,
+      category_colors: categoryColors,
+    };
+  }
+  function pngScale(width, height) {
+    return Math.min(
+      2,
+      16384 / width,
+      16384 / height,
+      Math.sqrt(16000000 / (width * height)),
+    );
+  }
   const escape = (value) =>
     String(value ?? "").replace(
       /[&<>"']/g,
@@ -74,7 +131,9 @@
       .filter((j) => {
         const gene = data.genes[j];
         if (
-          !gene.id.toLowerCase().includes(geneQuery) ||
+          !(gene.id + (isHMM(data) ? " " + (gene.product || "") : ""))
+            .toLowerCase()
+            .includes(geneQuery) ||
           (options.category && gene.category !== options.category)
         )
           return false;
@@ -82,7 +141,9 @@
         if (options.state && !states.includes(options.state)) return false;
         return (
           !options.variable ||
-          new Set(states.filter((s) => s !== "Not assessed")).size > 1
+          new Set(
+            states.filter((s) => s !== "Not assessed" && s !== "Not assayed"),
+          ).size > 1
         );
       });
     return { rows, cols };
@@ -96,9 +157,19 @@
       rows: [
         ["Sample", genome.sample || genome.id],
         ["Genus / bin", genome.bin?.replace(/_/g, " ") || genome.id],
-        ["Status", LABELS[cell.state]],
-        ["Meaning", HELP[cell.state]],
-        ["Product", cell.hits?.[0]?.product || gene.product || "Not supplied"],
+        [
+          "Evidence source",
+          isHMM(data) ? "PathwayGenie HMMs" : "Bakta / source annotations",
+        ],
+        ["Status", labelFor(data, cell.state)],
+        ["Meaning", helpFor(data, cell.state)],
+        [
+          "Product",
+          cell.hits?.[0]?.product ||
+            cell.hits?.[0]?.source_product ||
+            gene.product ||
+            "Not supplied",
+        ],
         ["Completeness", percent(genome.completeness_percent)],
         ["Contamination", percent(genome.contamination_percent)],
         [
@@ -106,11 +177,63 @@
           gene.category === "Unassigned" ? "Not supplied" : gene.category,
         ],
         [
-          "Copies",
+          isHMM(data) ? "Accepted ORFs" : "Copies",
           cell.copies === null || cell.copies === undefined
             ? "No recorded count"
             : String(cell.copies),
         ],
+        ...(isHMM(data)
+          ? [
+              [
+                "Models",
+                [
+                  ...new Set(
+                    (cell.hits || [])
+                      .map((h) => h.model_accession)
+                      .filter(Boolean),
+                  ),
+                ].join("; ") ||
+                  (gene.models || []).join("; ") ||
+                  "No model assigned",
+              ],
+              [
+                "Hit calls",
+                [
+                  ...new Set(
+                    (cell.hits || []).map(
+                      (h) => h.status + " / " + h.target_call,
+                    ),
+                  ),
+                ].join("; ") || "No recorded hits",
+              ],
+              [
+                "Bit scores",
+                (cell.hits || [])
+                  .map((h) => h.sequence_bit_score)
+                  .filter((v) => v !== undefined)
+                  .join("; ") || "—",
+              ],
+              [
+                "E-values",
+                (cell.hits || [])
+                  .map((h) => h.sequence_evalue)
+                  .filter((v) => v !== undefined)
+                  .join("; ") || "—",
+              ],
+              [
+                "HMM coverage",
+                (cell.hits || [])
+                  .map((h) =>
+                    h.hmm_coverage === undefined
+                      ? ""
+                      : percent(100 * Number(h.hmm_coverage)),
+                  )
+                  .filter(Boolean)
+                  .join("; ") || "—",
+              ],
+              ["Assay scope", cell.assay_scope || "Unavailable"],
+            ]
+          : []),
         ["Evidence", cell.evidence || "No additional evidence"],
       ],
     };
@@ -131,6 +254,9 @@
         "gene_name",
         "status",
         "copies",
+        "evidence_source",
+        "gene_type",
+        "category",
         "completeness_percent",
         "contamination_percent",
         "evidence",
@@ -146,6 +272,9 @@
           data.genes[j].id,
           c.state,
           c.copies,
+          isHMM(data) ? "PathwayGenie HMMs" : "Bakta / source annotations",
+          data.genes[j].type,
+          data.genes[j].category,
           g.completeness_percent,
           g.contamination_percent,
           c.evidence,
@@ -177,9 +306,32 @@
           ...d.genomes.map((g) => (g.sample || g.id).length * 7 + 25),
         ),
       ),
-      top = 180;
+      top = Math.max(180, ...d.genes.map((g) => g.id.length * 6 + 64));
     const width = Math.max(1100, left + d.genes.length * cw + 25),
-      height = top + rh * d.genomes.length + 130;
+      states = [...new Set(d.matrix.flatMap((r) => r.map((c) => c.state)))],
+      cats = [...new Set(d.genes.map((g) => g.category))].filter(
+        (c) => c !== "Unassigned",
+      );
+    const legends = states
+      .map((state) => ({ label: labelFor(data, state), color: COLORS[state] }))
+      .concat(
+        cats.map((c) => ({
+          label: c,
+          color: d.category_colors?.[c] || "#75968f",
+        })),
+      );
+    let x = 16,
+      y = top + rh * d.genomes.length + 28;
+    const positioned = [];
+    legends.forEach((item) => {
+      if (x + item.label.length * 6 + 35 > width - 15) {
+        x = 16;
+        y += 23;
+      }
+      positioned.push({ ...item, x, y });
+      x += item.label.length * 6 + 40;
+    });
+    const height = y + 60;
     const out = [
       `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escape(title)}"><rect width="100%" height="100%" fill="white"/><g font-family="sans-serif"><text x="16" y="28" font-size="18">${escape(title)}</text>`,
     ];
@@ -188,6 +340,10 @@
       out.push(
         `<text transform="translate(${x + 12},${top - 14}) rotate(-90)" font-size="10">${escape(g.id)}</text>`,
       );
+      if (g.category !== "Unassigned")
+        out.push(
+          `<rect x="${x + 1}" y="${top - 8}" width="${cw - 2}" height="5" fill="${d.category_colors?.[g.category] || "#75968f"}"/>`,
+        );
     });
     d.genomes.forEach((g, i) => {
       const y = top + i * rh;
@@ -198,7 +354,7 @@
         const c = d.matrix[i][j],
           x = left + j * cw;
         out.push(
-          `<g><title>${escape((g.sample || g.id) + " | " + gene.id + " | " + LABELS[c.state] + " | " + c.evidence)}</title><rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${rh - 4}" fill="${COLORS[c.state]}" stroke="#cbd5e1" stroke-width=".5"/>`,
+          `<g><title>${escape((g.sample || g.id) + " | " + gene.id + " | " + labelFor(data, c.state) + " | " + c.evidence)}</title><rect x="${x + 1}" y="${y + 1}" width="${cw - 2}" height="${rh - 4}" fill="${COLORS[c.state]}" stroke="#cbd5e1" stroke-width=".5"/>`,
         );
         if (c.state === "Not assessed" || c.state === "Putative")
           out.push(
@@ -211,25 +367,56 @@
         out.push("</g>");
       });
     });
-    const states = [...new Set(d.matrix.flatMap((r) => r.map((c) => c.state)))];
-    let x = 16,
-      y = height - 85;
-    states.forEach((s) => {
-      if (x + LABELS[s].length * 6 + 35 > width - 15) {
-        x = 16;
-        y += 23;
-      }
+    positioned.forEach((item) =>
       out.push(
-        `<rect x="${x}" y="${y}" width="12" height="16" fill="${COLORS[s]}" stroke="#b7c4ce"/><text x="${x + 18}" y="${y + 12}" font-size="10">${escape(LABELS[s])}</text>`,
-      );
-      x += LABELS[s].length * 6 + 40;
-    });
+        `<rect x="${item.x}" y="${item.y}" width="12" height="16" fill="${item.color}" stroke="#b7c4ce"/><text x="${item.x + 18}" y="${item.y + 12}" font-size="10">${escape(item.label)}</text>`,
+      ),
+    );
     out.push(
-      `<text x="16" y="${height - 16}" font-size="11">Not detected in annotation is not confirmed biological absence. Hover over cells for saved evidence.</text></g></svg>`,
+      `<text x="16" y="${height - 16}" font-size="11">${isHMM(data) ? "PathwayGenie HMM component evidence" : "Bakta / source annotations"}. Not detected is not confirmed biological absence.</text></g></svg>`,
     );
     return out.join("");
   }
+  async function pngBlob(svg) {
+    const url = URL.createObjectURL(
+      new Blob([svg], { type: "image/svg+xml;charset=utf-8" }),
+    );
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const scale = pngScale(image.naturalWidth, image.naturalHeight),
+        canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx)
+        throw Error("PNG rendering is unavailable in this browser; use SVG.");
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      return await new Promise((resolve, reject) =>
+        canvas.toBlob(
+          (blob) =>
+            blob
+              ? resolve(blob)
+              : reject(
+                  Error(
+                    "PNG rendering failed. Try filtering the matrix or use SVG.",
+                  ),
+                ),
+          "image/png",
+        ),
+      );
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
   const API = {
+    getMatrix,
+    pngScale,
+    labelFor,
+    helpFor,
     filterView,
     cellInfo,
     subset,
@@ -246,12 +433,13 @@
   const D = JSON.parse(source.textContent),
     G = groups(D);
   let active = 0,
+    basis = isHMM(D) ? "hmm" : "annotation",
     colWidth = 16,
     view = { rows: [], cols: [] },
     cellCursor = null;
   const E = (id) => document.getElementById(id),
     fmt = (n) => Number(n).toLocaleString(),
-    current = () => G[active].data;
+    current = () => getMatrix(G[active], basis, D.category_colors || {});
   const sampleNames = D.samples || [
     ...new Set(G.flatMap((g) => g.data.genomes.map((x) => x.sample || x.id))),
   ];
@@ -260,7 +448,7 @@
       ? `At least one sample has saved CheckM completeness above ${D.minimum_completeness}%. All samples are then retained for comparison.`
       : "Explicitly selected comparison. Completeness was not used to filter these uploaded or selected rows.";
   E("gene-content-app").innerHTML =
-    `<div class="shell"><section class="stats" aria-label="Comparison summary"><div class="stat"><strong>${G.length}</strong><span>${D.comparisons ? "Included genera" : "Selected lineage"}</span></div><div class="stat"><strong>${sampleNames.length}</strong><span>Samples in this comparison</span></div><div class="stat"><strong id="stat-genes"></strong><span>Genes in selected genus</span></div><div class="stat"><strong id="stat-assessed"></strong><span>Assessed sample rows</span></div></section><div class="workspace"><aside class="sidebar"><span class="eyebrow">COMPARE WITHIN A LINEAGE</span><h2>Symbiont genera</h2><input id="taxon-search" aria-label="Find a genus" placeholder="Find a genus…" type="search"><nav id="taxa" class="taxa" aria-label="Symbiont genera"></nav><p class="sidebar-note">${escape(selectionText)}</p></aside><section class="panel"><div class="panel-heading"><div><span class="eyebrow">GENE-CONTENT MATRIX</span><h2 id="active-name"></h2><p id="active-note"></p></div><div class="export-buttons"><button class="button" id="export-tsv">Evidence TSV</button><button class="button primary" id="export-svg">Export SVG</button></div></div><div class="controls"><label>Find a gene<input id="genes" type="search" placeholder="e.g. hisG or rpl"></label><label>Find a sample<input id="genomes" type="search" placeholder="Sample name…"></label><label>Genes with a call<select id="state"><option value="">All statuses</option></select></label><label id="category-control" hidden>Functional category<select id="category"><option value="">All categories</option></select></label></div><div class="control-bottom"><label><input id="variable" type="checkbox">Show varying calls only</label><div class="zoom"><span>Column width</span><button class="button" id="zoom-out" aria-label="Narrower columns">−</button><button class="button" id="zoom-in" aria-label="Wider columns">+</button><button class="button" id="fit">Fit</button><button class="button" id="reset">Reset filters</button></div></div><div class="legend" id="state-legend" aria-label="Gene status legend"></div><div class="legend" id="category-legend" aria-label="Functional category legend" hidden></div><div class="category-note" id="category-note"></div><div class="matrix-summary"><span id="count" role="status"></span><span>Hover for details · click or Enter to pin evidence</span></div><div id="empty" class="empty" hidden></div><div class="matrix-scroll" id="matrix-scroll"><div class="matrix-space" id="matrix-space"><canvas id="matrix" class="matrix-canvas" tabindex="0" aria-label="Interactive gene-content matrix"></canvas></div></div><section class="evidence" id="evidence" aria-label="Pinned gene evidence" hidden></section><div class="footnote">Matching gene names are compared within each genus. Not detected is an annotation result, not confirmed gene loss. Pseudogene flags and partial calls preserve the saved annotation; they do not establish experimental function. Genus bins may include more than one genome or strain.</div></section></div><details class="selection-audit" id="selection-audit" hidden><summary>Genus selection and completeness evidence</summary><div class="audit-scroll" id="audit"></div></details><footer class="footer">Self-contained report · No installation or network connection required · Exports use the currently visible samples and genes.</footer></div>`;
+    `<div class="shell"><section class="stats" aria-label="Comparison summary"><div class="stat"><strong>${G.length}</strong><span>${D.comparisons ? "Included genera" : "Selected lineage"}</span></div><div class="stat"><strong>${sampleNames.length}</strong><span>Samples in this comparison</span></div><div class="stat"><strong id="stat-genes"></strong><span id="unit-label">Genes in selected genus</span></div><div class="stat"><strong id="stat-assessed"></strong><span>Assessed sample rows</span></div></section><div class="workspace"><aside class="sidebar"><span class="eyebrow">COMPARE WITHIN A LINEAGE</span><h2>Symbiont genera</h2><input id="taxon-search" aria-label="Find a genus" placeholder="Find a genus…" type="search"><nav id="taxa" class="taxa" aria-label="Symbiont genera"></nav><p class="sidebar-note">${escape(selectionText)}</p></aside><section class="panel"><div class="panel-heading"><div><span class="eyebrow">GENE-CONTENT MATRIX</span><h2 id="active-name"></h2><p id="active-note"></p></div><div class="export-buttons"><button class="button" id="export-tsv">Evidence TSV</button><button class="button primary" id="export-svg">Export SVG</button><button class="button primary" id="export-png">Export PNG</button></div></div><div class="evidence-switch" role="tablist" aria-label="Evidence source"><button id="basis-annotation" role="tab">Bakta annotations</button><button id="basis-hmm" role="tab">PathwayGenie HMMs</button></div><p id="export-status" class="export-status" role="status" hidden></p><div class="controls"><label><span id="query-label">Find a gene</span><input id="genes" type="search" placeholder="e.g. hisG or rpl"></label><label>Find a sample<input id="genomes" type="search" placeholder="Sample name…"></label><label><span id="state-filter-label">Genes with a call</span><select id="state"><option value="">All statuses</option></select></label><label id="category-control" hidden><span id="category-label">Functional category</span><select id="category"><option value="">All categories</option></select></label></div><div class="control-bottom"><label><input id="variable" type="checkbox">Show varying calls only</label><div class="zoom"><span>Column width</span><button class="button" id="zoom-out" aria-label="Narrower columns">−</button><button class="button" id="zoom-in" aria-label="Wider columns">+</button><button class="button" id="fit">Fit</button><button class="button" id="reset">Reset filters</button></div></div><div class="legend" id="state-legend" aria-label="Gene status legend"></div><div class="legend" id="category-legend" aria-label="Functional category legend" hidden></div><div class="category-note" id="category-note"></div><div class="matrix-summary"><span id="count" role="status"></span><span>Hover for details · click or Enter to pin evidence</span></div><div id="empty" class="empty" hidden></div><div class="matrix-scroll" id="matrix-scroll"><div class="matrix-space" id="matrix-space"><canvas id="matrix" class="matrix-canvas" tabindex="0" aria-label="Interactive gene-content matrix"></canvas></div></div><section class="evidence" id="evidence" aria-label="Pinned gene evidence" hidden></section><div class="footnote" id="view-note">Matching gene names are compared within each genus. Not detected is an annotation result, not confirmed gene loss. Pseudogene flags and partial calls preserve the saved annotation; they do not establish experimental function. Genus bins may include more than one genome or strain.</div></section></div><details class="selection-audit" id="selection-audit" hidden><summary>Genus selection and completeness evidence</summary><div class="audit-scroll" id="audit"></div></details><footer class="footer">Self-contained report · No installation or network connection required · Exports use the currently visible samples and genes.</footer></div>`;
   const canvas = E("matrix"),
     ctx = canvas.getContext("2d"),
     scroller = E("matrix-scroll"),
@@ -273,7 +461,7 @@
       G.map((item, i) => {
         if (!item.label.toLowerCase().includes(q)) return "";
         const best = item.best_completeness;
-        return `<button class="taxon" data-genus="${i}" aria-current="${i === active}"><strong>${escape(item.label)}</strong><span>${best === null || best === undefined ? "Completeness not supplied" : "Best completeness " + percent(best)} · ${fmt(item.data.genes.length)} genes</span></button>`;
+        return `<button class="taxon" data-genus="${i}" aria-current="${i === active}"><strong>${escape(item.label)}</strong><span>${best === null || best === undefined ? "Completeness not supplied" : "Best completeness " + percent(best)} · ${fmt(getMatrix(item, basis).genes.length)} ${basis === "hmm" ? "components" : "genes"}</span></button>`;
       }).join("") || '<span class="sidebar-note">No matching genera</span>';
   }
   function infoNode(info, full = false) {
@@ -282,16 +470,32 @@
     h.textContent = info.title;
     frag.appendChild(h);
     const dl = document.createElement("dl");
-    info.rows.forEach(([label, value]) => {
-      if (!full && label === "Evidence" && String(value).length > 500)
-        value =
-          String(value).slice(0, 500) + "… Click to pin the full evidence.";
-      const dt = document.createElement("dt"),
-        dd = document.createElement("dd");
-      dt.textContent = label;
-      dd.textContent = value;
-      dl.append(dt, dd);
-    });
+    info.rows
+      .filter(
+        ([label]) =>
+          full ||
+          ![
+            "Evidence source",
+            "Genus / bin",
+            "Contamination",
+            "Category",
+            "Copies",
+            "Accepted ORFs",
+            "Hit calls",
+            "Bit scores",
+            "Assay scope",
+          ].includes(label),
+      )
+      .forEach(([label, value]) => {
+        if (!full && label === "Evidence" && String(value).length > 500)
+          value =
+            String(value).slice(0, 500) + "… Click to pin the full evidence.";
+        const dt = document.createElement("dt"),
+          dd = document.createElement("dd");
+        dt.textContent = label;
+        dd.textContent = value;
+        dl.append(dt, dd);
+      });
     frag.appendChild(dl);
     return frag;
   }
@@ -449,7 +653,9 @@
         (g.status === "imported"
           ? "Imported classifications"
           : g.status === "assessed"
-            ? "Current annotation"
+            ? isHMM(d)
+              ? "Current HMM results"
+              : "Current annotation"
             : "Not assessed") +
           " · completeness " +
           percent(g.completeness_percent),
@@ -480,8 +686,11 @@
     const d = current();
     view = filterView(d, options());
     E("count").textContent =
-      `${fmt(view.rows.length)} samples × ${fmt(view.cols.length)} genes`;
+      `${fmt(view.rows.length)} samples × ${fmt(view.cols.length)} ${isHMM(d) ? "components" : "genes"}`;
     E("stat-genes").textContent = fmt(d.genes.length);
+    E("unit-label").textContent = isHMM(d)
+      ? "HMM components in selected genus"
+      : "Genes in selected genus";
     E("stat-assessed").textContent = d.genomes.filter(
       (g) => g.status === "assessed" || g.status === "imported",
     ).length;
@@ -493,9 +702,11 @@
     E("empty").hidden = !empty;
     scroller.hidden = empty;
     E("empty").textContent = !d.genes.length
-      ? "This genus qualifies by completeness, but current named-gene annotations are unavailable. Complete or refresh its annotation to populate this comparison."
+      ? d.unavailable_reason ||
+        "This genus qualifies by completeness, but current named-gene annotations are unavailable. Complete or refresh its annotation to populate this comparison."
       : "No samples or genes match these filters.";
     E("export-svg").disabled = empty;
+    E("export-png").disabled = empty;
     E("export-tsv").disabled = empty;
     hideTip();
     cellCursor = null;
@@ -515,32 +726,67 @@
     E("active-name").textContent = item.label;
     E("active-note").textContent =
       (item.best_completeness === null || item.best_completeness === undefined
-        ? "Saved annotation comparison"
+        ? isHMM(d)
+          ? "Saved HMM comparison"
+          : "Saved annotation comparison"
         : "Best saved completeness " + percent(item.best_completeness)) +
       " · " +
       d.genomes.length +
-      " sample rows";
+      " sample rows · " +
+      (isHMM(d)
+        ? "PathwayGenie HMM component evidence"
+        : "Bakta / source annotations");
+    ["annotation", "hmm"].forEach((value) =>
+      E("basis-" + value).setAttribute(
+        "aria-selected",
+        String(value === basis),
+      ),
+    );
+    E("view-note").textContent = d.note || "";
+    E("state-filter-label").textContent = isHMM(d)
+      ? "Components with a call"
+      : "Genes with a call";
+    E("category-label").textContent = isHMM(d)
+      ? "Pathway group"
+      : "Functional category";
+    E("query-label").textContent = isHMM(d)
+      ? "Find a target / component"
+      : "Find a gene";
+    E("genes").placeholder = isHMM(d)
+      ? "e.g. trpA or aspartokinase"
+      : "e.g. hisG or rpl";
+    E("export-status").hidden = true;
     const states = new Set(d.matrix.flatMap((r) => r.map((c) => c.state)));
     E("state").innerHTML =
       '<option value="">All statuses</option>' +
       Object.keys(LABELS)
         .filter((s) => states.has(s))
-        .map((s) => `<option value="${s}">${LABELS[s]}</option>`)
+        .map((s) => `<option value="${s}">${labelFor(d, s)}</option>`)
         .join("");
-    const legendStates = [
-      "Detected",
-      "Pseudogene",
-      "Putative",
-      "Not detected",
-      "Not assessed",
-      ...["Functional", "Absent"].filter((s) => states.has(s)),
-    ];
+    const legendStates = isHMM(d)
+      ? [
+          "Detected",
+          "Candidate hit",
+          "Not detected",
+          "Not assayed",
+          "Not assessed",
+        ]
+      : [
+          "Detected",
+          "Pseudogene",
+          "Putative",
+          "Not detected",
+          "Not assessed",
+          ...["Functional", "Absent"].filter((s) => states.has(s)),
+        ];
     E("state-legend").innerHTML =
-      '<span class="legend-label">Gene status</span>' +
+      '<span class="legend-label">' +
+      (isHMM(d) ? "HMM status" : "Gene status") +
+      "</span>" +
       legendStates
         .map(
           (s) =>
-            `<span class="legend-item" title="${escape(HELP[s])}"><i class="swatch ${["Not assessed", "Putative"].includes(s) ? "hatch" : ""}" style="background-color:${COLORS[s]}"></i>${escape(LABELS[s])}</span>`,
+            `<span class="legend-item" title="${escape(helpFor(d, s))}"><i class="swatch ${["Not assessed", "Putative"].includes(s) ? "hatch" : ""}" style="background-color:${COLORS[s]}"></i>${escape(labelFor(d, s))}</span>`,
         )
         .join("");
     const cats = [...new Set(d.genes.map((g) => g.category))].sort(),
@@ -548,7 +794,9 @@
     E("category-control").hidden = !assigned.length;
     E("category-legend").hidden = !assigned.length;
     E("category-legend").innerHTML =
-      '<span class="legend-label">Functional category</span>' +
+      '<span class="legend-label">' +
+      (isHMM(d) ? "Pathway group" : "Functional category") +
+      "</span>" +
       assigned
         .map(
           (c) =>
@@ -559,8 +807,12 @@
       '<option value="">All categories</option>' +
       cats.map((c) => `<option>${escape(c)}</option>`).join("");
     E("category-note").textContent = assigned.length
-      ? "Functional categories are supplied by the source table or panel; the strip above the matrix marks category groups."
+      ? isHMM(d)
+        ? "Pathway groups come from the saved HMM component definitions; columns are library components, not gene-name matches."
+        : "Functional categories are supplied by the source table or panel; the strip above the matrix marks category groups."
       : "Functional categories were not supplied. Cells are coloured by gene status; “Unassigned” does not describe gene presence or function.";
+    E("basis-annotation").textContent =
+      D.mode === "curated-table" ? "Curated source table" : "Bakta annotations";
     listTaxa();
     render();
   }
@@ -676,15 +928,21 @@
     );
     render();
   };
-  function download(text, type, suffix) {
-    const blob = new Blob([text], { type }),
+  function filenameStem() {
+    return (
+      G[active].label.replace(/[^A-Za-z0-9_-]+/g, "_") +
+      "_" +
+      (basis === "hmm" ? "PathwayGenie_HMM" : "Bakta_annotations") +
+      "_gene_content"
+    );
+  }
+  function download(content, type, suffix, stem = filenameStem()) {
+    const blob =
+        content instanceof Blob ? content : new Blob([content], { type }),
       url = URL.createObjectURL(blob),
       anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download =
-      G[active].label.replace(/[^A-Za-z0-9_-]+/g, "_") +
-      "_gene_content." +
-      suffix;
+    anchor.download = stem + "." + suffix;
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -696,10 +954,48 @@
     );
   E("export-svg").onclick = () =>
     download(
-      svgExport(current(), view, G[active].label),
+      svgExport(
+        current(),
+        view,
+        G[active].label +
+          " / " +
+          (basis === "hmm" ? "PathwayGenie HMMs" : "Bakta annotations"),
+      ),
       "image/svg+xml;charset=utf-8",
       "svg",
     );
+  E("export-png").onclick = async () => {
+    const stem = filenameStem(),
+      figure = svgExport(
+        current(),
+        view,
+        G[active].label +
+          " / " +
+          (basis === "hmm" ? "PathwayGenie HMMs" : "Bakta annotations"),
+      ),
+      status = E("export-status");
+    E("export-png").disabled = true;
+    try {
+      status.hidden = false;
+      status.textContent = "Rendering the complete filtered matrix as PNG…";
+      const blob = await pngBlob(figure);
+      download(blob, "image/png", "png", stem);
+      status.textContent =
+        "PNG exported. Very wide matrices are automatically scaled; SVG preserves editable detail.";
+    } catch (error) {
+      status.hidden = false;
+      status.textContent = error.message || "PNG export failed; use SVG.";
+    } finally {
+      E("export-png").disabled = !view.rows.length || !view.cols.length;
+    }
+  };
+  ["annotation", "hmm"].forEach(
+    (value) =>
+      (E("basis-" + value).onclick = () => {
+        basis = value;
+        select(active);
+      }),
+  );
   if (D.selection?.length) {
     E("selection-audit").hidden = false;
     E("audit").innerHTML =

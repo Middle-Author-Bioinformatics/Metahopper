@@ -18,7 +18,7 @@ from pathlib import Path
 STATES = {'Functional': 'Source-classified functional', 'Putative': 'Uncertain / partial',
           'Pseudogene': 'Flagged pseudogene', 'Absent': 'Source-classified absent',
           'Detected': 'Detected annotation / copies', 'Not detected': 'Not detected in annotation',
-          'Not assessed': 'Not assessed'}
+          'Not assessed': 'Not assessed', 'Not assayed': 'Not assayed', 'Candidate hit': 'Candidate / review HMM hit'}
 NOTE = ('Annotation matches use exact gene symbols, not inferred orthology. Not detected is not evidence of gene loss. '
         'Functional and absent classifications imported from a curated table remain the source authors’ calls. '
         'Taxonomic bins can contain multiple genomes or strains.')
@@ -35,7 +35,7 @@ def color(category):
 
 def fill(state, category):
     return {'Absent': '#ffffff', 'Not detected': '#e5eaee', 'Not assessed': '#b7c4ce',
-            'Pseudogene': '#c99a35', 'Putative': '#9d83b4', 'Detected': '#287f79', 'Functional': '#205f5a'}.get(state, color(category))
+            'Pseudogene': '#c99a35', 'Putative': '#9d83b4', 'Detected': '#287f79', 'Functional': '#205f5a', 'Not assayed': '#e5d9c5', 'Candidate hit': '#7a9cbd'}.get(state, color(category))
 
 
 def read_panel(path):
@@ -218,12 +218,14 @@ def build_cohort(runs, bins=(), minimum=20, stage='final', panel=()):
     if not selected:
         raise ValueError(f'No named genus has saved CheckM completeness >{minimum:g}%. Run CheckM, or use --bins to select a comparison explicitly.')
     observed = observations(records, 'genus', selected)
+    from metahopper_gene_content_hmm import load_results, comparison as hmm_comparison
+    hmm_results = load_results(records)
     comparisons = []
     for name in selected:
         data = comparison([(meta, hits) for meta, hits in observed if meta['bin'] == name], panel)
         item = next(row for row in selection if row['bin'] == name)
-        comparisons.append(dict(key=name, label=name.replace('_', ' '), data=data, **item))
-    return dict(schema='metahopper-gene-content-cohort-1', mode='annotation-cohort', rank='genus',
+        comparisons.append(dict(key=name, label=name.replace('_', ' '), data=data, hmm=hmm_comparison(data, hmm_results), **item))
+    return dict(schema='metahopper-gene-content-cohort-1', mode='dual-evidence-cohort', rank='genus',
                 minimum_completeness=minimum, selection_mode='explicit' if bins else 'best-sample-completeness',
                 samples=[p.name for p in runs], comparisons=comparisons, selection=selection, note=NOTE)
 
@@ -236,6 +238,10 @@ def order_columns(data, by_category=True, exclude_trna=False, exclude_uncharacte
     return dict(data, genes=[data['genes'][i] for i in indices], matrix=[[row[i] for i in indices] for row in data['matrix']])
 
 
+def state_label(data, state):
+    return 'Accepted HMM hit' if data.get('mode') == 'pathway-hmm' and state == 'Detected' else STATES[state]
+
+
 def matrix_svg(data, title='Gene-content comparison'):
     genes, genomes = data['genes'], data['genomes']
     cw, rh = 14, 26
@@ -243,7 +249,7 @@ def matrix_svg(data, title='Gene-content comparison'):
     top = max(180, min(420, max((len(g['id']) for g in genes), default=10) * 7 + 60))
     width = max(1100, left + cw * len(genes) + 35)
     categories = [c for c in dict.fromkeys(g['category'] for g in genes) if c != 'Unassigned']
-    legends = [('State: ' + STATES[state], fill(state, 'Unassigned')) for state in STATES
+    legends = [('State: ' + state_label(data, state), fill(state, 'Unassigned')) for state in STATES
                if any(cell['state'] == state for row in data['matrix'] for cell in row)]
     legends += [('Category: ' + c, color(c)) for c in categories]
     positions, lx, ly = [], 15, top + rh * len(genomes) + 28
@@ -265,7 +271,7 @@ def matrix_svg(data, title='Gene-content comparison'):
         parts.append(f'<text x="{left-8}" y="{y+17}" text-anchor="end" font-family="sans-serif" font-size="11">{esc(genome["id"])}</text>')
         for j, (gene, cell) in enumerate(zip(genes, row)):
             x, state = left + j * cw, cell['state']
-            tip = f'{genome["id"]} | {gene["id"]} | {STATES[state]} | {cell["evidence"]}'
+            tip = f'{genome["id"]} | {gene["id"]} | {state_label(data, state)} | {cell["evidence"]}'
             parts.append(f'<g><title>{esc(tip)}</title><rect x="{x+1}" y="{y+1}" width="{cw-2}" height="{rh-3}" fill="{fill(state,gene["category"])}" stroke="#cbd5e1" stroke-width=".4"/>')
             if state in ('Putative', 'Not assessed'):
                 parts.append(f'<path d="M{x+2},{y+rh-3} L{x+cw-2},{y+2}" stroke="#536675" stroke-width="1"/>')
@@ -273,28 +279,29 @@ def matrix_svg(data, title='Gene-content comparison'):
                 parts.append(f'<text x="{x+cw/2}" y="{y+16}" text-anchor="middle" font-family="sans-serif" font-size="9" fill="white">{cell["copies"]}</text>')
             parts.append('</g>')
     if not genes:
-        parts.append(f'<text x="{left}" y="{top-28}" font-family="sans-serif" font-size="13">No current named-gene annotations are available.</text>')
+        message = 'No saved PathwayGenie HMM definitions are available.' if data.get('mode') == 'pathway-hmm' else 'No current named-gene annotations are available.'
+        parts.append(f'<text x="{left}" y="{top-28}" font-family="sans-serif" font-size="13">{message}</text>')
     for x, y, label, shade in positions:
         parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{shade}" stroke="#b7c4ce"/><text x="{x+18}" y="{y}" font-family="sans-serif" font-size="10">{esc(label)}</text>')
-    parts.append(f'<text x="15" y="{height-40}" font-family="sans-serif" font-size="11">Not detected means no matching annotation; it does not establish biological absence.</text>')
-    parts.append(f'<text x="15" y="{height-20}" font-family="sans-serif" font-size="11">Blank annotation categories remain unassigned. See the HTML/TSV for evidence and completeness.</text></svg>')
+    parts.append(f'<text x="15" y="{height-40}" font-family="sans-serif" font-size="11">Not detected means no accepted HMM evidence or annotation match for this view; it does not establish biological absence.</text>')
+    parts.append(f'<text x="15" y="{height-20}" font-family="sans-serif" font-size="11">See the HTML/TSV for the evidence source, model calls and completeness.</text></svg>')
     return ''.join(parts)
 
 
-def cohort_svg(data, title):
+def cohort_svg(data, title, basis='annotation'):
     import xml.etree.ElementTree as ET
     plots, height, width = [], 0, 1100
     for item in data['comparisons']:
-        plot = ET.fromstring(matrix_svg(item['data'], title + ' / ' + item['label']))
+        plot = ET.fromstring(matrix_svg(item.get('hmm', item['data']) if basis == 'hmm' else item['data'], title + ' / ' + item['label']))
         w, h = int(plot.attrib['width']), int(plot.attrib['height'])
         plot.set('x', '0'); plot.set('y', str(height))
         plots.append(ET.tostring(plot, encoding='unicode')); height += h + 20; width = max(width, w)
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">' + ''.join(plots) + '</svg>'
 
 
-def long_tsv(data):
+def long_tsv(data, basis='annotation'):
     if 'comparisons' in data:
-        tables = [long_tsv(item['data']) for item in data['comparisons']]
+        tables = [long_tsv(item.get('hmm', item['data']) if basis == 'hmm' else item['data']) for item in data['comparisons']]
         return tables[0] + ''.join(table.split('\n', 1)[1] for table in tables[1:]) if tables else ''
     out = io.StringIO()
     writer = csv.writer(out, delimiter='\t', lineterminator='\n')
@@ -309,14 +316,14 @@ def report_html(data, svg, title):
     """Self-contained responsive view; the source JSON also supports later embedding."""
     css = Path(__file__).with_name('metahopper_gene_content.css').read_text()
     js = Path(__file__).with_name('metahopper_gene_content.js').read_text()
-    matrices = [item['data'] for item in data['comparisons']] if 'comparisons' in data else [data]
+    matrices = [matrix for item in data['comparisons'] for matrix in (item['data'], item.get('hmm', item['data']))] if 'comparisons' in data else [data]
     categories = {g['category'] for matrix in matrices for g in matrix['genes'] if g['category'] != 'Unassigned'}
     payload = json.dumps(dict(data, category_colors={c: color(c) for c in sorted(categories)}),
                          separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<title>' + esc(title) + '</title><style>' + css + '</style></head><body>'
             '<header class="masthead"><div class="brand">MetaHopper <span>COMPARATIVE GENOMICS</span></div>'
-            '<h1>' + esc(title) + '</h1><p>Genes across columns. Samples down rows. Evidence behind every cell.</p></header>'
+            '<h1>' + esc(title) + '</h1><p>Genes or HMM components across columns. Samples down rows. Evidence behind every cell.</p></header>'
             '<main id="gene-content-app"><noscript>Enable JavaScript to explore this matrix. SVG and TSV exports are available beside this HTML.</noscript></main>'
             '<div id="matrix-tooltip" class="tooltip" role="tooltip" hidden></div>'
             '<script type="application/json" id="data">' + payload + '</script><script>' + js + '</script></body></html>')
@@ -343,11 +350,11 @@ def export_plot(data, path, title='Gene-content comparison'):
     ax.xaxis.tick_top();ax.tick_params(length=0)
     for spine in ax.spines.values():spine.set_visible(False)
     states = [s for s in STATES if any(c['state'] == s for row in data['matrix'] for c in row)]
-    ax.legend(handles=[Patch(facecolor=fill(s, 'Unassigned'), edgecolor='#b7c4ce', label=STATES[s],
+    ax.legend(handles=[Patch(facecolor=fill(s, 'Unassigned'), edgecolor='#b7c4ce', label=state_label(data, s),
                              hatch='///' if s in ('Putative', 'Not assessed') else None) for s in states],
               loc='upper left', bbox_to_anchor=(0, -.02), ncol=3, fontsize=6)
     fig.suptitle(title, fontsize=11)
-    fig.text(.02, .01, 'Not detected ≠ confirmed absent. Teal: detected; gold: flagged pseudogene; purple: uncertain; hatch: uncertain/unassessed; pale grey: not detected.', fontsize=6)
+    fig.text(.02, .01, 'Not detected ≠ confirmed absent. See the status legend and companion evidence for the source of each call.', fontsize=6)
     fig.savefig(path, bbox_inches='tight', dpi=180)
     plt.close(fig)
 
@@ -360,8 +367,12 @@ def write_outputs(data, output, title='Gene-content comparison', pdf=False, png=
         for i, item in enumerate(data['comparisons']):
             slug = ''.join(c if c.isalnum() or c in '-_' else '_' for c in item['key'])[:100]
             folder = output / 'taxa' / (f'{i+1:03d}-' + slug)
-            write_outputs(item['data'], folder, title + ' / ' + item['label'], pdf, png)
+            write_outputs(item['data'], folder, title + ' / ' + item['label'] + ' / Bakta', pdf, png)
+            if item.get('hmm'):
+                write_outputs(item['hmm'], folder / 'pathwaygenie', title + ' / ' + item['label'] + ' / PathwayGenie HMMs', pdf, png)
         svg = cohort_svg(data, title)
+        (output / 'gene_content_hmm.svg').write_text(cohort_svg(data, title + ' / PathwayGenie HMMs', 'hmm'))
+        (output / 'gene_content_hmm.tsv').write_text(long_tsv(data, 'hmm'))
     else:
         if not data['genomes']: raise ValueError('Comparison has no genomes')
         output.mkdir(parents=True, exist_ok=True)
@@ -408,6 +419,7 @@ def main():
         if 'comparisons' in data:
             for item in data['comparisons']:
                 item['data'] = order_columns(item['data'], args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)
+                item['hmm'] = order_columns(item['hmm'], args.order == 'category')
         else:
             data = order_columns(data, args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)
         title = args.title or ('Symbiont gene content' if 'comparisons' in data else 'Gene-content comparison')
