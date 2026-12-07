@@ -1386,7 +1386,7 @@ def parse_args(argv=None):
     g.add_argument('--reassembly-timeout-h', type=float, default=4)
     g.add_argument('--bounded-kmer-walk', action='append', default=[], metavar='BIN',
                    help='Experimental: end-seeded exact-k-mer recruitment for an explicit named bin (repeat for up to 3 bins <=5 Mbp); off by default')
-    g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds; adds at most 25% of original pool bases and 10 Mbp per bin')
+    g.add_argument('--walk-rounds', type=int, choices=[1, 2], default=1, help='Bounded walk rounds; adds at most 25 percent of original pool bases and 10 Mbp per bin')
     g.add_argument('--walk-timeout', type=float, default=120, help='Shared bounded-walk time budget in seconds (maximum 1800)')
     g.add_argument('--mode', choices=['bold', 'normal', 'conservative'], default='bold')
     g.add_argument('--min-retained', type=float, default=0.95)
