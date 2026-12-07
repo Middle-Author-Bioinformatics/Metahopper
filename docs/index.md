@@ -1,4 +1,4 @@
-# MetaHopper 1.226
+# MetaHopper
 
 MetaHopper turns short-read metagenomes into taxonomic contig partitions,
 guarded reassembly candidates and interactive reports for manual review.
