@@ -26,3 +26,4 @@ jobs:
           node test_report_controls.cjs
           node test_sequence_actions.cjs
           node test_portable_browser.cjs
+          node test_gene_content_browser.cjs

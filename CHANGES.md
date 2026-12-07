@@ -1,6 +1,8 @@
 # Unreleased
 
 - Remove the portable ZIP size ceiling and its CLI option. Report generation packages all included results automatically, without a size setting; retain atomic archive replacement and file-integrity checks.
+- Automatically select genus comparisons when any sample has saved completeness >20%, retain all sample rows per selected genus, and save selection evidence. Higher-rank fallback and unclassified bins do not qualify.
+- Replace ambiguous matrix question marks and the category-only legend with distinct gene-state colours, explicit not-detected/unassessed states, custom hover/pinned evidence, within-genus navigation, quality metadata and filtered SVG/TSV exports in a self-contained responsive dashboard.
 
 # MetaHopper 1.226 (pre-shipment)
 
