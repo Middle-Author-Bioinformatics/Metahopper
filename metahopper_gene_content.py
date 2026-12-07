@@ -12,12 +12,13 @@ import hashlib
 import html
 import io
 import json
+import math
 from pathlib import Path
 
 STATES = {'Functional': 'Source-classified functional', 'Putative': 'Uncertain / partial',
           'Pseudogene': 'Flagged pseudogene', 'Absent': 'Source-classified absent',
           'Detected': 'Detected annotation / copies', 'Not detected': 'Not detected in annotation',
-          'Not assessed': 'Not assessed'}
+          'Not assessed': 'Not assessed', 'Not assayed': 'Not assayed', 'Candidate hit': 'Candidate / review HMM hit'}
 NOTE = ('Annotation matches use exact gene symbols, not inferred orthology. Not detected is not evidence of gene loss. '
         'Functional and absent classifications imported from a curated table remain the source authors’ calls. '
         'Taxonomic bins can contain multiple genomes or strains.')
@@ -33,8 +34,8 @@ def color(category):
 
 
 def fill(state, category):
-    return {'Absent': '#ffffff', 'Not detected': '#edf2f7', 'Not assessed': '#cbd5e1',
-            'Pseudogene': '#555555', 'Putative': '#d6b66b'}.get(state, color(category))
+    return {'Absent': '#ffffff', 'Not detected': '#e5eaee', 'Not assessed': '#b7c4ce',
+            'Pseudogene': '#c99a35', 'Putative': '#9d83b4', 'Detected': '#287f79', 'Functional': '#205f5a', 'Not assayed': '#e5d9c5', 'Candidate hit': '#7a9cbd'}.get(state, color(category))
 
 
 def read_panel(path):
@@ -88,56 +89,82 @@ def import_symcap(path):
                 matrix=matrix, note=NOTE, source_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
 
 
-def from_runs(runs, rank='genus', bins=(), stage='final', panel=()):
-    from metahopper_annotation_view import collect_features
-    from metahopper_graph import fasta
-    from metahopper_report import RunLayout, collect_annotation_rows
+def named_genus(name):
+    """Exclude taxonomic fallback labels generated at the genus partition level."""
+    lower = name.casefold()
+    return (lower not in ('unclassified', 'unbinned', 'unassigned')
+            and not lower.startswith('unclassified_')
+            and not lower.endswith(('_bacterium', '_archaeon', '_eukaryote', '_virus', '_sp.')))
+
+
+def run_metadata(runs, rank, stage):
+    from metahopper_report import RunLayout, collect_bins
     if len({p.name for p in runs}) != len(runs):
         raise ValueError('Run folder names must be unique within a comparison')
-    if any(not p or Path(p).name != p or p in ('.', '..') for p in [rank, *bins]):
-        raise ValueError('Rank and bin names must be single filename components')
-    genomes, observed, discovered = [], [], {}
-    for run in runs:
-        layout = RunLayout(run, stage)
-        summaries = [r for r in collect_annotation_rows(layout) if r.get('rank') == rank]
+    return [(run, RunLayout(run, stage), {r['bin']: r for r in collect_bins(RunLayout(run, stage), False)
+                                         if r['rank'] == rank}) for run in runs]
+
+
+def observations(records, rank, bins):
+    from metahopper_annotation_view import collect_features
+    from metahopper_graph import fasta
+    from metahopper_report import collect_annotation_rows
+    observed = []
+    for run, layout, metrics in records:
+        summaries = [r for r in collect_annotation_rows(layout) if r.get('rank') == rank and r.get('bin') in bins]
         features = {b['bin']: b for b in collect_features(layout, summaries)['bins']}
-        names = list(bins) or sorted(p.stem for p in (layout.base / 'bins' / rank).glob('*.fasta'))
-        for name in names:
-            path = layout.base / 'bins' / rank / (name + '.fasta')
+        for name in bins:
+            path = layout.bins_dir / rank / (name + '.fasta')
             item = features.get(name)
-            assessed = bool(item and not item['error'])
+            assessed = bool(path.is_file() and item and not item['error'])
+            reason = ('Current saved annotation' if assessed else
+                      'Bin not recovered in this sample; no gene-absence inference' if not path.is_file() else
+                      str(item.get('error') or 'No current completed annotation for this bin') if item else
+                      'No current completed annotation for this bin')
             gene_hits = {}
             if assessed:
                 for row, detail in zip(item['features'], item['details']):
                     gene = row[1].strip()
-                    if not gene:
-                        continue
-                    discovered.setdefault(gene, dict(id=gene, type=row[3], category='Unassigned'))
-                    gene_hits.setdefault(gene, []).append((row, detail))
+                    if gene:
+                        # Hover evidence needs identifiers and flags, not embedded DNA/proteins.
+                        compact = {k: v for k, v in detail.items() if k not in ('aa', 'nt')}
+                        gene_hits.setdefault(gene, []).append((row, compact))
+            quality = metrics.get(name, {})
             meta = dict(id=run.name + '/' + name, sample=run.name, bin=name,
-                        status='assessed' if assessed else 'not assessed', length_bp=None, gc_percent=None,
-                        cds=None, contigs=None, source='saved Bakta annotation')
+                        status='assessed' if assessed else 'not assessed', annotation_note=reason,
+                        completeness_percent=quality.get('completeness_percent'),
+                        contamination_percent=quality.get('contamination_percent'),
+                        length_bp=quality.get('total_length_bp'), gc_percent=quality.get('GC_percent'),
+                        cds=None, contigs=quality.get('num_contigs'), source='saved Bakta annotation')
             if path.is_file():
                 if not path.resolve().is_relative_to(layout.root.resolve()):
                     raise ValueError(f'Bin points outside its run: {name}')
-                bp = gc = contigs = 0
-                for _, seq in fasta(path):
-                    bp += len(seq); gc += seq.count('G') + seq.count('C'); contigs += 1
-                meta.update(length_bp=bp, gc_percent=100 * gc / bp if bp else None, contigs=contigs)
+                if meta['length_bp'] is None or meta['gc_percent'] is None or meta['contigs'] is None:
+                    bp = gc = contigs = 0
+                    for _, seq in fasta(path):
+                        bp += len(seq); gc += seq.upper().count('G') + seq.upper().count('C'); contigs += 1
+                    meta.update(length_bp=bp, gc_percent=100 * gc / bp if bp else None, contigs=contigs)
             if assessed:
                 meta['cds'] = sum(row[3] == 'cds' for row in item['features'])
-            genomes.append(meta)
-            observed.append((assessed, gene_hits))
+            observed.append((meta, gene_hits))
+    return observed
+
+
+def comparison(observed, panel=()):
+    discovered = {}
+    for meta, hits in observed:
+        for name, calls in hits.items():
+            row = calls[0][0]
+            discovered.setdefault(name, dict(id=name, type=row[3], category='Unassigned', product=row[2]))
     genes = list(panel) or [discovered[k] for k in sorted(discovered)]
-    if not genomes or not genes:
-        raise ValueError('No comparable bins or named genes. Supply a panel or complete the saved bin annotations first.')
     matrix = []
-    for assessed, hits in observed:
+    for meta, hits in observed:
         cells = []
         for gene in genes:
             calls = hits.get(gene['id'], [])
-            if not assessed:
-                state, evidence = 'Not assessed', 'No current completed annotation for this bin'
+            evidence_hits = []
+            if meta['status'] != 'assessed':
+                state, evidence = 'Not assessed', meta['annotation_note']
             elif not calls:
                 state, evidence = 'Not detected', 'No exact gene-symbol match; no absence or orthology inference'
             else:
@@ -148,10 +175,59 @@ def from_runs(runs, rank='genus', bins=(), stage='final', panel=()):
                 else:
                     state = 'Detected'
                 evidence = '; '.join(f'{r[0]} {r[4]}:{r[5]}-{r[6]} {r[7]} {d["pseudogene_note"] or d["truncated"] or r[2]}' for r, d in calls)
-            cells.append(dict(state=state, copies=len(calls) if calls else None, evidence=evidence))
+                evidence_hits = [dict(locus=r[0], product=r[2], contig=r[4], start=r[5], end=r[6], strand=r[7],
+                                      references=r[8], **d) for r, d in calls]
+            cells.append(dict(state=state, copies=len(calls) if calls else None, evidence=evidence, hits=evidence_hits))
         matrix.append(cells)
-    return dict(schema='metahopper-gene-content-1', mode='annotation-symbols', genes=genes, genomes=genomes,
-                matrix=matrix, note=NOTE)
+    return dict(schema='metahopper-gene-content-1', mode='annotation-symbols', genes=genes,
+                genomes=[m for m, _ in observed], matrix=matrix, note=NOTE)
+
+
+def from_runs(runs, rank='genus', bins=(), stage='final', panel=()):
+    if any(not p or Path(p).name != p or p in ('.', '..') for p in [rank, *bins]):
+        raise ValueError('Rank and bin names must be single filename components')
+    records = run_metadata(runs, rank, stage)
+    names = list(bins) or sorted({name for _, _, metrics in records for name in metrics})
+    data = comparison(observations(records, rank, names), panel)
+    if not data['genomes'] or not data['genes']:
+        raise ValueError('No comparable bins or named genes. Supply a panel or complete the saved bin annotations first.')
+    return data
+
+
+def build_cohort(runs, bins=(), minimum=20, stage='final', panel=()):
+    """Select a genus once by its best saved CheckM score; retain all sample rows."""
+    if not math.isfinite(minimum) or not 0 <= minimum <= 100:
+        raise ValueError('Minimum completeness must be between 0 and 100')
+    if any(not n or Path(n).name != n or n in ('.', '..') for n in bins):
+        raise ValueError('Bin names must be single filename components')
+    records = run_metadata(runs, 'genus', stage)
+    names = sorted(set(bins) or {name for _, _, metrics in records for name in metrics})
+    selection, selected = [], []
+    for name in names:
+        values = [(run.name, metrics.get(name, {}).get('completeness_percent')) for run, _, metrics in records]
+        scores = [(sample, value) for sample, value in values if value is not None and math.isfinite(value) and 0 <= value <= 100]
+        best = max((v for _, v in scores), default=None)
+        qualifies = bool(bins) or (named_genus(name) and best is not None and best > minimum)
+        reason = ('Explicitly selected' if bins else 'Qualifies' if qualifies else
+                  'Higher-rank fallback or unclassified bin' if not named_genus(name) else
+                  'No saved completeness estimate' if best is None else f'No sample exceeds {minimum:g}% completeness')
+        item = dict(bin=name, included=qualifies, best_completeness=best,
+                    qualifying_samples=[sample for sample, value in scores if value > minimum], reason=reason)
+        selection.append(item)
+        if qualifies: selected.append(name)
+    if not selected:
+        raise ValueError(f'No named genus has saved CheckM completeness >{minimum:g}%. Run CheckM, or use --bins to select a comparison explicitly.')
+    observed = observations(records, 'genus', selected)
+    from metahopper_gene_content_hmm import load_results, comparison as hmm_comparison
+    hmm_results = load_results(records)
+    comparisons = []
+    for name in selected:
+        data = comparison([(meta, hits) for meta, hits in observed if meta['bin'] == name], panel)
+        item = next(row for row in selection if row['bin'] == name)
+        comparisons.append(dict(key=name, label=name.replace('_', ' '), data=data, hmm=hmm_comparison(data, hmm_results), **item))
+    return dict(schema='metahopper-gene-content-cohort-1', mode='dual-evidence-cohort', rank='genus',
+                minimum_completeness=minimum, selection_mode='explicit' if bins else 'best-sample-completeness',
+                samples=[p.name for p in runs], comparisons=comparisons, selection=selection, note=NOTE)
 
 
 def order_columns(data, by_category=True, exclude_trna=False, exclude_uncharacterized=False):
@@ -162,51 +238,71 @@ def order_columns(data, by_category=True, exclude_trna=False, exclude_uncharacte
     return dict(data, genes=[data['genes'][i] for i in indices], matrix=[[row[i] for i in indices] for row in data['matrix']])
 
 
+def state_label(data, state):
+    return 'Accepted HMM hit' if data.get('mode') == 'pathway-hmm' and state == 'Detected' else STATES[state]
+
+
 def matrix_svg(data, title='Gene-content comparison'):
     genes, genomes = data['genes'], data['genomes']
-    cw, rh = 14, 22
-    left = max(180, min(600, max(len(g['id']) for g in genomes) * 7 + 20))
-    top = max(170, min(400, max(len(g['id']) for g in genes) * 7 + 60))
+    cw, rh = 14, 26
+    left = max(210, min(650, max((len(g['id']) for g in genomes), default=20) * 7 + 20))
+    top = max(180, min(420, max((len(g['id']) for g in genes), default=10) * 7 + 60))
     width = max(1100, left + cw * len(genes) + 35)
-    categories = list(dict.fromkeys(g['category'] for g in genes))
-    category_labels, lx, ly = [], 15, top + rh * len(genomes) + 25
-    for category in categories:
-        item_width = len(category) * 6 + 35
-        if lx + item_width > width - 15:
-            lx, ly = 15, ly + 22
-        category_labels.append((lx, ly, category));lx += item_width
-    height = ly + 110
+    categories = [c for c in dict.fromkeys(g['category'] for g in genes) if c != 'Unassigned']
+    legends = [('State: ' + state_label(data, state), fill(state, 'Unassigned')) for state in STATES
+               if any(cell['state'] == state for row in data['matrix'] for cell in row)]
+    legends += [('Category: ' + c, color(c)) for c in categories]
+    positions, lx, ly = [], 15, top + rh * len(genomes) + 28
+    for label, shade in legends:
+        item_width = len(label) * 6 + 36
+        if lx + item_width > width - 15: lx, ly = 15, ly + 24
+        positions.append((lx, ly, label, shade)); lx += item_width
+    height = ly + 85
     parts = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="{esc(title)}">',
              '<rect width="100%" height="100%" fill="white"/>',
-             f'<text x="15" y="24" font-family="sans-serif" font-size="17">{esc(title)}</text>']
+             f'<text x="15" y="28" font-family="sans-serif" font-size="18">{esc(title)}</text>']
     for j, gene in enumerate(genes):
         x = left + j * cw
-        parts.append(f'<rect x="{x}" y="{top-12}" width="{cw}" height="8" fill="{color(gene["category"])}"><title>{esc(gene["category"])}</title></rect>')
+        if gene['category'] != 'Unassigned':
+            parts.append(f'<rect x="{x}" y="{top-12}" width="{cw}" height="8" fill="{color(gene["category"])}"><title>{esc(gene["category"])}</title></rect>')
         parts.append(f'<text transform="translate({x+10},{top-18}) rotate(-90)" font-family="sans-serif" font-size="10">{esc(gene["id"])}</text>')
     for i, (genome, row) in enumerate(zip(genomes, data['matrix'])):
         y = top + i * rh
-        parts.append(f'<text x="{left-8}" y="{y+15}" text-anchor="end" font-family="sans-serif" font-size="11">{esc(genome["id"])}</text>')
+        parts.append(f'<text x="{left-8}" y="{y+17}" text-anchor="end" font-family="sans-serif" font-size="11">{esc(genome["id"])}</text>')
         for j, (gene, cell) in enumerate(zip(genes, row)):
-            x = left + j * cw
-            state = cell['state']
-            tip = f'{genome["id"]} | {gene["id"]} | {STATES[state]} | {gene["category"]} | {cell["evidence"]}'
-            opacity = '.65' if state == 'Detected' else '1'
-            parts.append(f'<g><title>{esc(tip)}</title><rect x="{x+1}" y="{y+1}" width="{cw-2}" height="{rh-3}" fill="{fill(state,gene["category"])}" fill-opacity="{opacity}" stroke="#cbd5e1" stroke-width=".4"/>')
+            x, state = left + j * cw, cell['state']
+            tip = f'{genome["id"]} | {gene["id"]} | {state_label(data, state)} | {cell["evidence"]}'
+            parts.append(f'<g><title>{esc(tip)}</title><rect x="{x+1}" y="{y+1}" width="{cw-2}" height="{rh-3}" fill="{fill(state,gene["category"])}" stroke="#cbd5e1" stroke-width=".4"/>')
             if state in ('Putative', 'Not assessed'):
-                parts.append(f'<path d="M{x+2},{y+rh-3} L{x+cw-2},{y+2}" stroke="#475569" stroke-width="1"/>')
-            if state == 'Not detected' or (cell.get('copies') or 0) > 1:
-                label = '?' if state == 'Not detected' else str(cell['copies'])
-                parts.append(f'<text x="{x+cw/2}" y="{y+14}" text-anchor="middle" font-family="sans-serif" font-size="9">{label}</text>')
+                parts.append(f'<path d="M{x+2},{y+rh-3} L{x+cw-2},{y+2}" stroke="#536675" stroke-width="1"/>')
+            if (cell.get('copies') or 0) > 1:
+                parts.append(f'<text x="{x+cw/2}" y="{y+16}" text-anchor="middle" font-family="sans-serif" font-size="9" fill="white">{cell["copies"]}</text>')
             parts.append('</g>')
-    for x, y, category in category_labels:
-        parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{color(category)}"/><text x="{x+18}" y="{y}" font-family="sans-serif" font-size="10">{esc(category)}</text>')
-    parts.append(f'<text x="15" y="{height-65}" font-family="sans-serif" font-size="11">Category-coloured = source-functional; translucent = annotation/copy detected; grey = pseudogene.</text>')
-    parts.append(f'<text x="15" y="{height-45}" font-family="sans-serif" font-size="11">Diagonal = uncertain/unassessed; white = source-absent; ? = not detected. Not detected is not confirmed absence.</text>')
-    parts.append(f'<text x="15" y="{height-25}" font-family="sans-serif" font-size="11">See the companion HTML/TSV for source calls and evidence.</text></svg>')
+    if not genes:
+        message = 'No saved PathwayGenie HMM definitions are available.' if data.get('mode') == 'pathway-hmm' else 'No current named-gene annotations are available.'
+        parts.append(f'<text x="{left}" y="{top-28}" font-family="sans-serif" font-size="13">{message}</text>')
+    for x, y, label, shade in positions:
+        parts.append(f'<rect x="{x}" y="{y-10}" width="12" height="12" fill="{shade}" stroke="#b7c4ce"/><text x="{x+18}" y="{y}" font-family="sans-serif" font-size="10">{esc(label)}</text>')
+    parts.append(f'<text x="15" y="{height-40}" font-family="sans-serif" font-size="11">Not detected means no accepted HMM evidence or annotation match for this view; it does not establish biological absence.</text>')
+    parts.append(f'<text x="15" y="{height-20}" font-family="sans-serif" font-size="11">See the HTML/TSV for the evidence source, model calls and completeness.</text></svg>')
     return ''.join(parts)
 
 
-def long_tsv(data):
+def cohort_svg(data, title, basis='annotation'):
+    import xml.etree.ElementTree as ET
+    plots, height, width = [], 0, 1100
+    for item in data['comparisons']:
+        plot = ET.fromstring(matrix_svg(item.get('hmm', item['data']) if basis == 'hmm' else item['data'], title + ' / ' + item['label']))
+        w, h = int(plot.attrib['width']), int(plot.attrib['height'])
+        plot.set('x', '0'); plot.set('y', str(height))
+        plots.append(ET.tostring(plot, encoding='unicode')); height += h + 20; width = max(width, w)
+    return f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">' + ''.join(plots) + '</svg>'
+
+
+def long_tsv(data, basis='annotation'):
+    if 'comparisons' in data:
+        tables = [long_tsv(item.get('hmm', item['data']) if basis == 'hmm' else item['data']) for item in data['comparisons']]
+        return tables[0] + ''.join(table.split('\n', 1)[1] for table in tables[1:]) if tables else ''
     out = io.StringIO()
     writer = csv.writer(out, delimiter='\t', lineterminator='\n')
     writer.writerow(['genome', 'sample', 'bin', 'gene_name', 'gene_type', 'funct_category', 'status', 'copies', 'evidence'])
@@ -217,30 +313,20 @@ def long_tsv(data):
 
 
 def report_html(data, svg, title):
-    categories = sorted({g['category'] for g in data['genes']})
-    legend = ' '.join(f'<span><i style="background:{color(c)}"></i>{esc(c)}</span>' for c in categories)
-    states = ' · '.join(esc(STATES[s]) for s in STATES if any(c['state'] == s for row in data['matrix'] for c in row))
-    rows = []
-    headers = ''.join(f'<th data-gene="{j}"><span>{esc(g["id"])}</span></th>' for j, g in enumerate(data['genes']))
-    for i, (genome, cells) in enumerate(zip(data['genomes'], data['matrix'])):
-        tds = []
-        for j, (gene, cell) in enumerate(zip(data['genes'], cells)):
-            tip = f'{genome["id"]} | {gene["id"]} | {STATES[cell["state"]]} | {cell["evidence"]}'
-            mark = '?' if cell['state'] == 'Not detected' else str(cell['copies']) if (cell['copies'] or 0) > 1 else '╱' if cell['state'] in ('Putative', 'Not assessed') else ''
-            tds.append(f'<td data-gene="{j}" title="{esc(tip)}" style="background:{fill(cell["state"],gene["category"])};opacity:{.65 if cell["state"]=="Detected" else 1}">{mark}</td>')
-        rows.append(f'<tr data-genome="{i}"><th>{esc(genome["id"])}</th>'+''.join(tds)+'</tr>')
-    payload = json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('</', '<\\/')
-    return ('<!doctype html><meta charset="utf-8"><title>'+esc(title)+'</title><style>'
-            'body{font:14px system-ui;color:#1e293b;margin:24px;background:#f8fafc}h1{font-size:22px}button,input,select{font:inherit;margin:5px;padding:7px}.legend{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0}.legend i{display:inline-block;width:12px;height:12px;margin-right:5px}.scroll{overflow:auto;max-height:76vh;background:white}table{border-collapse:separate;border-spacing:1px}td{min-width:12px;height:20px;text-align:center;font-size:9px}th{font-weight:400;white-space:nowrap}thead th{height:160px;vertical-align:bottom;position:sticky;top:0;background:white;z-index:2}thead span{writing-mode:vertical-rl;transform:rotate(180deg);padding:4px}tbody th{position:sticky;left:0;background:white;padding:4px 10px;text-align:right;z-index:1}p{max-width:1100px;line-height:1.5}</style>'
-            '<h1>'+esc(title)+'</h1><p>'+esc(data['note'])+'</p>'
-            '<label>Search genes <input id="genes" type="search"></label><label>Search genomes/bins <input id="genomes" type="search"></label>'
-            '<label>Category <select id="category"><option value="">All</option>'+''.join('<option>'+esc(c)+'</option>' for c in categories)+'</select></label>'
-            '<button id="reset">Reset</button><a href="gene_content.svg" download>Download full SVG</a> · <a href="gene_content.tsv" download>Download evidence TSV</a>'
-            '<div class="legend">'+legend+'</div><p>'+states+'</p><p id="count"></p><div class="scroll"><table><thead><tr><th>Genome / bin</th>'+headers+'</tr></thead><tbody>'+''.join(rows)+'</tbody></table></div>'
-            '<script type="application/json" id="data">'+payload+'</script><script>'
-            'const D=JSON.parse(document.getElementById("data").textContent),E=id=>document.getElementById(id);'
-            'function filter(){let visible=new Set(D.genes.map((g,i)=>({g,i})).filter(({g})=>(!E("category").value||g.category===E("category").value)&&g.id.toLowerCase().includes(E("genes").value.toLowerCase())).map(x=>x.i));let n=0;document.querySelectorAll("[data-gene]").forEach(e=>e.hidden=!visible.has(Number(e.dataset.gene)));document.querySelectorAll("[data-genome]").forEach(e=>{e.hidden=!D.genomes[Number(e.dataset.genome)].id.toLowerCase().includes(E("genomes").value.toLowerCase());if(!e.hidden)n++;});E("count").textContent=n+" genomes/bins × "+visible.size+" genes; hover over cells for evidence.";}'
-            '["genes","genomes","category"].forEach(id=>E(id).addEventListener("input",filter));E("reset").onclick=()=>{["genes","genomes","category"].forEach(id=>E(id).value="");filter();};filter();</script>')
+    """Self-contained responsive view; the source JSON also supports later embedding."""
+    css = Path(__file__).with_name('metahopper_gene_content.css').read_text()
+    js = Path(__file__).with_name('metahopper_gene_content.js').read_text()
+    matrices = [matrix for item in data['comparisons'] for matrix in (item['data'], item.get('hmm', item['data']))] if 'comparisons' in data else [data]
+    categories = {g['category'] for matrix in matrices for g in matrix['genes'] if g['category'] != 'Unassigned'}
+    payload = json.dumps(dict(data, category_colors={c: color(c) for c in sorted(categories)}),
+                         separators=(',', ':'), ensure_ascii=False).replace('<', '\\u003c')
+    return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            '<title>' + esc(title) + '</title><style>' + css + '</style></head><body>'
+            '<header class="masthead"><div class="brand">MetaHopper <span>COMPARATIVE GENOMICS</span></div>'
+            '<h1>' + esc(title) + '</h1><p>Genes or HMM components across columns. Samples down rows. Evidence behind every cell.</p></header>'
+            '<main id="gene-content-app"><noscript>Enable JavaScript to explore this matrix. SVG and TSV exports are available beside this HTML.</noscript></main>'
+            '<div id="matrix-tooltip" class="tooltip" role="tooltip" hidden></div>'
+            '<script type="application/json" id="data">' + payload + '</script><script>' + js + '</script></body></html>')
 
 
 def export_plot(data, path, title='Gene-content comparison'):
@@ -257,31 +343,47 @@ def export_plot(data, path, title='Gene-content comparison'):
             ax.add_patch(Rectangle((j, i), .9, .9, facecolor=fill(state, gene['category']),
                                    edgecolor='#cbd5e1', linewidth=.15,
                                    hatch='///' if state in ('Putative', 'Not assessed') else None,
-                                   alpha=.65 if state == 'Detected' else 1))
+                                   alpha=1))
     ax.set(xlim=(0, len(genes)), ylim=(len(genomes), -1.5))
     ax.set_xticks([i + .45 for i in range(len(genes))], [g['id'] for g in genes], rotation=90, fontsize=5)
     ax.set_yticks([i + .45 for i in range(len(genomes))], [g['id'] for g in genomes], fontsize=6)
     ax.xaxis.tick_top();ax.tick_params(length=0)
     for spine in ax.spines.values():spine.set_visible(False)
-    cats = list(dict.fromkeys(g['category'] for g in genes))
-    ax.legend(handles=[Patch(facecolor=color(c), label=c) for c in cats], loc='upper left', bbox_to_anchor=(0, -.02), ncol=4, fontsize=6)
+    states = [s for s in STATES if any(c['state'] == s for row in data['matrix'] for c in row)]
+    ax.legend(handles=[Patch(facecolor=fill(s, 'Unassigned'), edgecolor='#b7c4ce', label=state_label(data, s),
+                             hatch='///' if s in ('Putative', 'Not assessed') else None) for s in states],
+              loc='upper left', bbox_to_anchor=(0, -.02), ncol=3, fontsize=6)
     fig.suptitle(title, fontsize=11)
-    fig.text(.02, .01, 'Not detected ≠ confirmed absent. Colours: functional category; grey: pseudogene; hatch: uncertain/unassessed; pale grey: not detected.', fontsize=6)
+    fig.text(.02, .01, 'Not detected ≠ confirmed absent. See the status legend and companion evidence for the source of each call.', fontsize=6)
     fig.savefig(path, bbox_inches='tight', dpi=180)
     plt.close(fig)
 
 
 def write_outputs(data, output, title='Gene-content comparison', pdf=False, png=False):
-    if not data['genes'] or not data['genomes']:
-        raise ValueError('Comparison has no genes or genomes')
-    output.mkdir(parents=True, exist_ok=True)
-    svg = matrix_svg(data, title)
+    output = Path(output)
+    if 'comparisons' in data:
+        if not data['comparisons']: raise ValueError('Comparison has no eligible genera')
+        output.mkdir(parents=True, exist_ok=True)
+        for i, item in enumerate(data['comparisons']):
+            slug = ''.join(c if c.isalnum() or c in '-_' else '_' for c in item['key'])[:100]
+            folder = output / 'taxa' / (f'{i+1:03d}-' + slug)
+            write_outputs(item['data'], folder, title + ' / ' + item['label'] + ' / Bakta', pdf, png)
+            if item.get('hmm'):
+                write_outputs(item['hmm'], folder / 'pathwaygenie', title + ' / ' + item['label'] + ' / PathwayGenie HMMs', pdf, png)
+        svg = cohort_svg(data, title)
+        (output / 'gene_content_hmm.svg').write_text(cohort_svg(data, title + ' / PathwayGenie HMMs', 'hmm'))
+        (output / 'gene_content_hmm.tsv').write_text(long_tsv(data, 'hmm'))
+    else:
+        if not data['genomes']: raise ValueError('Comparison has no genomes')
+        output.mkdir(parents=True, exist_ok=True)
+        svg = matrix_svg(data, title)
+        if data['genes']:
+            if pdf: export_plot(data, output / 'gene_content.pdf', title)
+            if png: export_plot(data, output / 'gene_content.png', title)
     (output / 'gene_content.svg').write_text(svg)
     (output / 'gene_content.html').write_text(report_html(data, svg, title))
     (output / 'gene_content.tsv').write_text(long_tsv(data))
     (output / 'gene_content.json').write_text(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
-    if pdf:export_plot(data, output / 'gene_content.pdf', title)
-    if png:export_plot(data, output / 'gene_content.png', title)
 
 
 def main():
@@ -291,13 +393,14 @@ def main():
     source.add_argument('--source', type=Path, help='Parent of saved MetaHopper sample folders')
     source.add_argument('--run', action='append', type=Path, help='Saved MetaHopper run; repeat for multiple samples')
     parser.add_argument('--rank', default='genus')
-    parser.add_argument('--bins', help='Comma-separated bin filename stems; keep biological comparisons within a lineage')
+    parser.add_argument('--bins', help='Optional comma-separated genus bin stems; bypass automatic completeness selection')
+    parser.add_argument('--min-completeness', type=float, default=20, help='Include a genus when at least one saved CheckM score exceeds this percent (default 20)')
     parser.add_argument('--bin-set', choices=['final', 'preliminary'], default='final')
     parser.add_argument('--panel', type=Path, help='Optional TSV/CSV with gene_name,gene_type,funct_category')
     parser.add_argument('--order', choices=['category', 'source'], default='category')
     parser.add_argument('--exclude-trna', action='store_true', help='Match the non-tRNA scope of the paper’s panels C/D')
     parser.add_argument('--exclude-uncharacterized', action='store_true', help='Hide source categories not_yet_classified, hypothetical and unknown')
-    parser.add_argument('--title', default='Gene-content comparison')
+    parser.add_argument('--title', help='Dashboard and figure title')
     parser.add_argument('-o', '--output', type=Path, required=True)
     parser.add_argument('--pdf', action='store_true', help='Also export PDF; requires matplotlib')
     parser.add_argument('--png', action='store_true', help='Also export PNG; requires matplotlib')
@@ -308,12 +411,23 @@ def main():
             data = import_symcap(args.symcap_table)
         else:
             runs = args.run or sorted(p for p in args.source.iterdir() if p.is_dir() and (p / ('final/bins' if args.bin_set == 'final' else 'bins')).is_dir())
-            data = from_runs([p.resolve() for p in runs], args.rank, args.bins.split(',') if args.bins else (), args.bin_set, read_panel(args.panel))
-        data = order_columns(data, args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)
-        write_outputs(data, args.output, args.title, args.pdf, args.png)
+            if args.rank != 'genus':
+                if not args.bins: raise ValueError('Automatic completeness selection uses genus; specify --bins for another rank')
+                data = from_runs([p.resolve() for p in runs], args.rank, args.bins.split(','), args.bin_set, read_panel(args.panel))
+            else:
+                data = build_cohort([p.resolve() for p in runs], args.bins.split(',') if args.bins else (), args.min_completeness, args.bin_set, read_panel(args.panel))
+        if 'comparisons' in data:
+            for item in data['comparisons']:
+                item['data'] = order_columns(item['data'], args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)
+                item['hmm'] = order_columns(item['hmm'], args.order == 'category')
+        else:
+            data = order_columns(data, args.order == 'category', args.exclude_trna, args.exclude_uncharacterized)
+        title = args.title or ('Symbiont gene content' if 'comparisons' in data else 'Gene-content comparison')
+        write_outputs(data, args.output, title, args.pdf, args.png)
     except (OSError, ValueError, ImportError) as exc:
         parser.exit(1, f'ERROR: {exc}\n')
-    print(f'{len(data["genomes"])} genomes/bins × {len(data["genes"])} genes: {args.output / "gene_content.html"}')
+    count = f'{len(data["comparisons"])} genus comparisons' if 'comparisons' in data else f'{len(data["genomes"])} genomes/bins × {len(data["genes"])} genes'
+    print(f'{count}: {args.output / "gene_content.html"}')
 
 
 if __name__ == '__main__':
