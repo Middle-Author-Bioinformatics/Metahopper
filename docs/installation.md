@@ -273,7 +273,33 @@ Individual database paths set earlier with `MH_NR`, `MH_TAXDUMP`,
 Use `--help` for individual path overrides or a different output filename.
 CheckM's database location is still set separately in step 5.
 
-Check the installation and save a diagnostic log. Replace `First Last` with your name:
+### Individual installation checks
+
+Activate the main environment and run the checks below:
+
+```bash
+conda activate metahopper-lean
+cd "$MH_INSTALL_DIR"
+
+python MetaHopper.py --version
+python metahopper_pathways.py check
+
+diamond dbinfo --db "$MH_NR"
+
+conda run --no-capture-output -n mh-tiara tiara-test
+
+conda run -n mh-phyloflash phyloFlash.pl -check_env
+
+conda run -n unicycler_env unicycler --version
+
+conda run -n bakta_env bakta --version
+```
+
+These are basic software checks. Follow with a representative sample run.
+
+### Save a diagnostic log
+
+To collect the checks and additional diagnostics in a file, replace `First Last` with your name:
 
 ```bash
 python3 "$MH_INSTALL_DIR/metahopper_diagnostics.py" --name "First Last"
