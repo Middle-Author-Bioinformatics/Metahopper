@@ -7,6 +7,17 @@ tools, reuses or downloads/builds the databases, and writes one complete configu
 `$HOME/.config/metahopper/config.json`. This page explains those settings; it is
 not an additional installation checklist.
 
+To create that file after preparing the databases, run:
+
+```bash
+python "$MH_INSTALL_DIR/metahopper_config.py"
+```
+
+The helper creates missing parent folders, checks the database paths, and
+preserves any existing configuration. It reads the `MH_*` database paths from
+the installation steps, or defaults to `~/databases/metahopper`.
+Use `--help` to select different database paths or an output filename.
+
 Use an external JSON file and pass its absolute path with `-c`. Configuration
 paths for databases and metadata expand `~`/environment variables and resolve
 relative to the configuration file. Read/assembly/output paths on the command
