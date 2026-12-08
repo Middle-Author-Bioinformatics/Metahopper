@@ -43,7 +43,7 @@ It covers the server prerequisites, **all** tool environments, taxonomy-enabled
 DIAMOND NR, NCBI taxdump, phyloFlash/SILVA, CheckM 1, the full Bakta database,
 configuration and verification. PathwayGenie's HMM panel is bundled.
 Existing compatible databases can be reused independently of the new software
-environments; see [database reuse](docs/installation.md#reuse-existing-databases-before-steps-36).
+environments; see [database setup](docs/installation.md#required-databases).
 The repository and recommended checkout are both named `MetaHopper`; the
 local clone destination remains configurable.
 
