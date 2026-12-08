@@ -273,26 +273,29 @@ Individual database paths set earlier with `MH_NR`, `MH_TAXDUMP`,
 Use `--help` for individual path overrides or a different output filename.
 CheckM's database location is still set separately in step 5.
 
-Check the installation:
+Check the installation and save a diagnostic log. Replace `First Last` with your name:
 
 ```bash
-cd "$MH_INSTALL_DIR"
-
-python MetaHopper.py --version
-python metahopper_pathways.py check
-
-diamond dbinfo --db "$MH_NR"
-
-conda run --no-capture-output -n mh-tiara tiara-test
-
-conda run -n mh-phyloflash phyloFlash.pl -check_env
-
-conda run -n unicycler_env unicycler --version
-
-conda run -n bakta_env bakta --version
+python3 "$MH_INSTALL_DIR/metahopper_diagnostics.py" --name "First Last"
 ```
 
-These are basic software checks. Follow with a representative sample run.
+The log is saved in your current folder as `First_Last_metahopper.log`.
+The script prints the full filename when finished. Send that file to your
+instructor, even if some checks fail. Repeated runs keep previous logs and
+add a timestamp to the new filename.
+
+The diagnostic checks the configuration file, database paths, Conda environments,
+Python dependencies, core tool locations, bundled PathwayGenie and Tiara tests,
+phyloFlash dependencies, Unicycler, CheckM's interface and registered database,
+and Bakta's version and database compatibility. Command output and errors are
+recorded with a PASS/FAIL summary. It continues after failed checks and limits
+each command to three minutes; use `--timeout 600` if a slower system needs longer.
+
+You do not need to activate an environment first. The script uses Python's
+standard library and calls the installed Conda environments itself. For a
+configuration in another location, add `-c /path/to/config.json`.
+It only collects diagnostics and runs bundled checks; it does not download or
+repair software/databases or run a complete metagenome analysis.
 
 ## 8. Run a sample
 
