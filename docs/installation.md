@@ -132,7 +132,7 @@ conda activate metahopper-lean
 
 These commands create new environments. If one already exists, check
 `conda env list` before rerunning its installation.
-Keep the complete MetaHopper checkout together, including `pathwaygenie/`.
+Keep all downloaded MetaHopper files and subfolders together, including `pathwaygenie/`.
 
 ## Required databases
 
@@ -249,52 +249,29 @@ The database directory is `$MH_DB_ROOT/bakta/db`.
 
 ## 7. Write the configuration and verify the installation
 
-Create `~/.config/metahopper/config.json` with the database paths and tool
-environments above. This command leaves an existing configuration untouched
-and stops if the file already exists.
+Create your configuration with one command:
 
 ```bash
-python - <<'PY'
-import json, os
-from pathlib import Path
-
-def db_path(variable):
-    return str(Path(os.environ[variable]).expanduser().resolve(strict=True))
-environments = {
-    'tiara': 'mh-tiara',
-    'phyloFlash.pl': 'mh-phyloflash',
-    'unicycler': 'unicycler_env',
-    'checkm': 'checkm_env',
-    'bakta': 'bakta_env',
-}
-config = {
-    'diamond_db': db_path('MH_NR'),
-    'taxdump': db_path('MH_TAXDUMP'),
-    'phyloflash_db': db_path('MH_PHYLOFLASH'),
-    'bakta_db': db_path('MH_BAKTA'),
-    'diamond_args': ['--evalue', '1e-5', '--max-target-seqs', '25'],
-    'bakta_args': ['--skip-plot'],
-    'tools': {
-        tool: ['conda', 'run', '--no-capture-output', '-n', env, tool]
-        for tool, env in environments.items()
-    },
-}
-for name in ('nodes.dmp', 'names.dmp'):
-    if not (Path(config['taxdump']) / name).is_file():
-        raise SystemExit(f'Missing taxonomy file: {name}')
-if not Path(config['diamond_db']).is_file():
-    raise SystemExit('DIAMOND database must be a file')
-for key in ('phyloflash_db', 'bakta_db'):
-    if not Path(config[key]).is_dir():
-        raise SystemExit(f'{key} must be a directory')
-path = Path.home() / '.config/metahopper/config.json'
-path.parent.mkdir(parents=True, exist_ok=True)
-with path.open('x') as handle:
-    json.dump(config, handle, indent=2)
-    handle.write('\n')
-print(path)
-PY
+python "$MH_INSTALL_DIR/metahopper_config.py"
 ```
+
+The script creates `~/.config/metahopper/config.json` and any missing parent
+folders. It uses the database paths exported above, saves the tool environment
+settings, and prints the path of the file it created. If database files or
+folders are missing or empty, it lists them so you can finish their setup first.
+An existing configuration is preserved; you can continue using that file with `-c`.
+
+If no database paths were exported, the script uses `~/databases/metahopper`.
+To choose another database root, use:
+
+```bash
+python "$MH_INSTALL_DIR/metahopper_config.py" --db-root /data/databases/metahopper
+```
+
+Individual database paths set earlier with `MH_NR`, `MH_TAXDUMP`,
+`MH_PHYLOFLASH`, or `MH_BAKTA` take precedence over the database root.
+Use `--help` for individual path overrides or a different output filename.
+CheckM's database location is still set separately in step 5.
 
 Check the installation:
 
