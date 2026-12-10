@@ -1,5 +1,7 @@
 # Unreleased
 
+- Complete binning installation instructions with CPU PyTorch, compatible CheckM/setuptools pins, reuse of the existing CheckM database inside COMEbin, configuration updates, dependency checks and explicit method selection.
+
 - Keep MetaHopper.py as the pipeline entry point; remove the dispatcher and AI scripts/options. Move standalone tools into helpers/.
 - Add deterministic multi-run summaries and standalone manifest batches, alongside comparative gene-content matrices. Simplify the Read the Docs guides.
 - Integrate optional MetaBAT2, COMEbin and TaxVAMB candidate bin versions into the main pipeline with verified reuse and portable FASTA/TSV outputs.

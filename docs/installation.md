@@ -8,7 +8,8 @@ For an existing installation, see [Update an existing server](#update-an-existin
 
 MetaHopper uses one main environment and five separate tool environments to
 avoid dependency conflicts. Activate `metahopper-lean`; MetaHopper launches
-the other tools through your configuration.
+the other tools through your configuration. Additional genome binning uses three
+more isolated environments, described in [binning installation](secondary-binning.md#install-all-three-backends-on-an-existing-server).
 
 ### Software
 
@@ -31,6 +32,7 @@ the other tools through your configuration.
 | PathwayGenie (bundled) | Metabolic pathway reconstruction |
 | MAFFT | Multiple sequence alignment |
 | IQ-TREE | Phylogenetic reconstruction |
+| MetaBAT2, COMEbin and TaxVAMB | Additional genome bin versions, enabled with `--binning` |
 
 See [software installation](#2-install-all-tools) for commands and supporting
 dependencies.
@@ -133,6 +135,17 @@ conda activate metahopper-lean
 These commands create new environments. If one already exists, check
 `conda env list` before rerunning its installation.
 Keep all downloaded MetaHopper files and subfolders together, including `pathwaygenie/`.
+
+### Add the three genome-binning backends
+
+Install **MetaBAT2, COMEbin and Vamb/TaxVAMB**, their CPU PyTorch runtimes and
+supporting dependencies using the [four binning setup steps](secondary-binning.md#install-all-three-backends-on-an-existing-server).
+These steps also connect COMEbin to the existing CheckM 1 database, add the tool
+commands to the existing configuration and verify the installation. For a fresh
+server, finish steps 3–7 below first so that the database and configuration exist;
+then complete the binning setup before your first binning-enabled run.
+Installing these tools does not enable them by default. Choose one or more with
+`--binning metabat2 comebin taxvamb`; see [method selection](secondary-binning.md#choose-what-runs).
 
 ## Required databases
 
