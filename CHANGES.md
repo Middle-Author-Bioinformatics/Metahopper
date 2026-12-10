@@ -1,5 +1,9 @@
 # Unreleased
 
+- Add a unified local CLI with explicit TSV-manifest batches, per-sample logs/status, failure propagation and a retained-contig source audit. Existing script interfaces remain supported; no batch publication occurs.
+- Add secondary prokaryotic candidate-bin workflows for MetaBAT2, COMEbin and TaxVAMB with audited filtering, exact-reference retained-read mapping, separate method outputs, checksums, normalized FASTA/TSV exports and a portable results-only ZIP. These are opt-in post-run tools; canonical partitions and default analyses are unchanged.
+- Add Read the Docs workshop/local CLI and secondary-binning guides, including the meaning of original/reassembled final contigs and the distinction between taxonomy-aware TaxVAMB and composition/coverage-based alternatives.
+
 - Validate every recovered named genus across discovered samples before gene-content export; stop on missing/stale/failed analyses and save a TSV/JSON audit. Include interrupted samples, detect deleted bin FASTAs and inconsistent HMM evidence, and distinguish verified non-bacterial scope skips. Embed the audit; permit partial exports only with an explicit incomplete-report override.
 - Compare a common fully assayed HMM component set; move unsupported/fusion-only components into a separate assay-limitations list. Label completed negative searches “No qualifying HMM hit”, distinguish unrecovered bins and show only present statuses in legends.
 

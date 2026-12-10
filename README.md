@@ -23,6 +23,8 @@ no hosted documentation URL is assumed yet.
 | Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
+| Use one CLI for individual samples and explicit local batches | [Command-line workshop](docs/cli-workshop.md) |
+| Generate separate MetaBAT2, COMEbin or TaxVAMB candidate bins | [Secondary binning](docs/secondary-binning.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
 | Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
 | Review guarded reassembly and experimental bounded recruitment | [Reassembly](docs/reassembly.md) |
@@ -53,6 +55,12 @@ JavaScript/CSS and `pathwaygenie/`. Keep your site configuration outside Git and
 preserve existing working databases when updating the code.
 
 ## Run
+
+For workshop and in-house use, `python metahopper_cli.py --help` provides one
+entry point for analysis, saved-bin postprocessing, explicit manifest batches,
+provenance audits and portable exports. It forwards existing module arguments;
+the commands below remain supported. Nothing in the local batch interface
+publishes or uploads results. See the [CLI workshop](docs/cli-workshop.md).
 
 A full paired-read analysis after completing installation:
 
@@ -105,7 +113,7 @@ Vidania translation table 11, bundled PathwayGenie and comparative gene-content
 matrices. Matrices are separate cohort reports. Missing annotations/HMM hits do not prove gene absence.
 
 The current runtime uses **1.226**, retaining the pre-shipment 1.XXX numbering.
-It adds merged/orphan read retention, a bounded portable results ZIP, sequence
+It adds merged/orphan read retention, a portable results ZIP, sequence
 copy/BLAST actions, explicit scatter zoom controls and component-level graph
 exploration. [Bounded k-mer recruitment](docs/reassembly.md) is experimental and
 off by default.
