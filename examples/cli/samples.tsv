@@ -1,0 +1,3 @@
+sample	run	read1	read2
+Sample01	results/Sample01	reads/Sample01_R1.fq.gz	reads/Sample01_R2.fq.gz
+Sample02	results/Sample02	reads/Sample02.fq.gz	""

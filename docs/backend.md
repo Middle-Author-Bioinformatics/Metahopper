@@ -2,6 +2,9 @@
 
 Run MetaHopper on your analysis server as described in [Running an analysis](usage.md).
 Each completed run normally creates `metahopper_portable.zip` in its output folder.
+For a workshop-oriented command set and generic local batches, start with the
+[command-line workshop](cli-workshop.md). Secondary candidate MAG versions are
+covered in [MetaBAT2, COMEbin and TaxVAMB](secondary-binning.md).
 
 ## Refresh a local report
 

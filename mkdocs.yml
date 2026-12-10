@@ -26,12 +26,14 @@ nav:
       - Installation: installation.md
       - Configuration and databases: configuration.md
       - Running an analysis: usage.md
+      - Command-line workshop: cli-workshop.md
       - Read processing and assembly:
           - Read QC: read-qc.md
           - Host subtraction: host-filtering.md
           - Guarded reassembly: reassembly.md
   - Results:
       - Files and interpretation: results.md
+      - Secondary genome binning: secondary-binning.md
       - Using the report: viewer.md
       - Portable sharing: sharing.md
       - Assembly graphs and exports: graphs.md

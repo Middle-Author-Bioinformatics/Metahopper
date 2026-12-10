@@ -9,6 +9,8 @@ standard library. External analyses need their configured tools/databases.
 
 | Command | Purpose |
 | --- | --- |
+| `python metahopper_cli.py --help` | Unified local dispatcher, explicit manifest batches and provenance audit; [workshop guide](cli-workshop.md) |
+| `python metahopper_cli.py binning run -i RUN --method metabat2 -c CONFIG` | Separate post-run candidate bins; also COMEbin/TaxVAMB; [guide](secondary-binning.md) |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
 | `python metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
 | `python metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
