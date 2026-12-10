@@ -10,8 +10,8 @@ import unittest
 from unittest.mock import patch
 
 import metahopper_pathway_view as view
-import metahopper_pathways as backend
-import metahopper_report as report
+from helpers import metahopper_pathways as backend
+from helpers import metahopper_report as report
 from pathway_test_fixture import fixture
 
 

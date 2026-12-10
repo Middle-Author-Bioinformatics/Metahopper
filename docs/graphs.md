@@ -6,7 +6,7 @@ Update the complete checkout, then regenerate the report on the server containin
 run's actual files:
 
 ```bash
-python /path/to/MetaHopper/metahopper_report.py \
+python /path/to/MetaHopper/helpers/metahopper_report.py \
   -i /data/project/Sample01
 ```
 
@@ -116,7 +116,7 @@ view defaults to 500 nodes and refuses to drop selected segments silently. A con
 Larger or separately transferred catalogues can be loaded locally in the dialog:
 
 ```bash
-python metahopper_graph.py -i /path/to/RUN --bin-set final
+python helpers/metahopper_graph.py -i /path/to/RUN --bin-set final
 # Writes RUN/assembly_graphs.final.json
 ```
 

@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Collect installation checks in a named log, continuing after failed checks."""
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 from datetime import datetime, timezone
 import json
@@ -15,7 +20,7 @@ import sys
 import tempfile
 import time
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 ENVIRONMENTS = {'tiara': 'mh-tiara', 'phyloFlash.pl': 'mh-phyloflash',
                 'unicycler': 'unicycler_env', 'checkm': 'checkm_env', 'bakta': 'bakta_env'}
 
@@ -142,7 +147,7 @@ def read_config(path, report):
         report.result('Configuration JSON', 'PASS', str(path))
         return config
     except (OSError, ValueError) as error:
-        report.result('Configuration JSON', 'FAIL', str(error) + '; run metahopper_config.py after database setup')
+        report.result('Configuration JSON', 'FAIL', str(error) + '; run helpers/metahopper_config.py after database setup')
         return {}
 
 
@@ -220,7 +225,7 @@ def collect(args, report):
     report.command('MetaHopper version', python + [str(HERE / 'MetaHopper.py'), '--version'])
     report.command('Core Python dependencies and tool paths', python + ['-c', MAIN_PROBE])
     panel_args = ['-c', str(args.config)] if config else []
-    report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'metahopper_pathways.py'), 'check'] + panel_args)
+    report.command('PathwayGenie panel and dependencies', python + [str(HERE / 'helpers/metahopper_pathways.py'), 'check'] + panel_args)
     report.command('DIAMOND version', tool_prefix('diamond') + ['version'])
     if 'diamond_db' in paths:
         report.command('NR DIAMOND database opens', tool_prefix('diamond') + ['dbinfo', '--db', str(paths['diamond_db'])])

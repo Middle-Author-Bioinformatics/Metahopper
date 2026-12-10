@@ -6,6 +6,11 @@ Edits in place with a one-time .before-download-layout.html backup. No dependenc
 """
 from __future__ import annotations
 
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+
 import argparse
 from html.parser import HTMLParser
 import os

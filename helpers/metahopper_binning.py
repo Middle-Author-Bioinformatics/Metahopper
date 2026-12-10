@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Secondary candidate binning of saved prokaryotic contigs; canonical bins stay intact."""
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 from collections import Counter
 from contextlib import contextmanager
@@ -17,7 +22,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from metahopper_graph import fasta
+from helpers.metahopper_graph import fasta
 
 RANKS = ('domain', 'phylum', 'class', 'order', 'family', 'genus', 'species')
 UNKNOWN = {'', 'NA', 'N/A', 'Unclassified', 'unclassified', 'unknown', 'Unknown'}
@@ -263,14 +268,20 @@ def verify_bams(output, mapping):
         path = within(output / 'bams' / name, output)
         if sha(path) != checksum: raise ValueError('Cached BAM changed: ' + name)
         check_bam(path, [r[0] for r in records], [len(r[1]) for r in records])
+        if not Path(str(path) + '.bai').is_file(): raise ValueError('BAM index is missing: ' + str(path))
 
 
-def map_reads(output, tools, roots, threads):
+def mapping_inputs(output, tools, roots):
     prepared = load_inputs(output)
     libraries = read_libraries(roots or [prepared['context']['run']])
     identities = {n: probe(tools, n, ['--version']) for n in ('minimap2', 'samtools')}
     context = dict(reference_sha256=prepared['files']['contigs.fasta'], tools=identities,
                    libraries=[{k: v for k, v in lib.items() if k != 'reads'} for lib in libraries], mapping='minimap2-sr-primary-v1')
+    return libraries, context
+
+
+def map_reads(output, tools, roots, threads):
+    libraries, context = mapping_inputs(output, tools, roots)
     manifest = output / 'mapping.json'
     records = list(fasta(output / 'contigs.fasta')); ids = [r[0] for r in records]; lengths = [len(r[1]) for r in records]
     if manifest.is_file():
@@ -403,7 +414,7 @@ def package(output):
     print('Portable candidate bins: ' + str(target), flush=True)
 
 
-def execute_method(output, method, tools, threads, device, seed, minimum_bin, dry_run=False):
+def execute_method(output, method, tools, threads, device, seed, minimum_bin, dry_run=False, export_package=True):
     prepared = load_inputs(output)
     mapping = json.loads((output / 'mapping.json').read_text())
     verify_bams(output, mapping)
@@ -423,7 +434,9 @@ def execute_method(output, method, tools, threads, device, seed, minimum_bin, dr
         if previous.get('context') == context and previous.get('status') == 'completed':
             for name, checksum in previous['files'].items():
                 if sha(within(output / name, output)) != checksum: raise ValueError('Candidate output changed: ' + name)
-            print('Reuse candidate bins: ' + method); package(output); return
+            print('Reuse candidate bins: ' + method)
+            if export_package: package(output)
+            return
         raise ValueError('Existing/failed method output retained; use a new -o directory for a new attempt')
     raw = directory / 'raw'
     if raw.exists(): raise ValueError('Untracked native output exists; use a new output directory')
@@ -446,7 +459,57 @@ def execute_method(output, method, tools, threads, device, seed, minimum_bin, dr
         atomic_json(record_path, record)
     except BaseException as exc:
         record.update(status='failed', error=str(exc), finished_utc=now()); atomic_json(record_path, record); raise
-    package(output)
+    if export_package: package(output)
+
+
+def run_pipeline_methods(root, config, methods, threads=16, device='cpu', force=False):
+    """Called under the main run lock, after core completion, before portable export.
+
+    Keep the current results at RUN/binning; archive incompatible/failed versions
+    rather than deleting them. Compatible mappings and completed methods reuse
+    the same verified manifests as the individual operations above.
+    """
+    root = Path(root).resolve(); completed_run(root)
+    output = root / 'binning'; tools = config.get('tools', {})
+    def archive(path):
+        target = path.with_name(path.name + '.previous-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
+        path.rename(target)
+        print('Previous binning version retained: ' + str(target), flush=True)
+    if force and output.exists(): archive(output)
+    if output.exists():
+        try:
+            prepare(root, output)
+            if (output / 'mapping.json').exists():
+                _, wanted = mapping_inputs(output, tools, [])
+                old = json.loads((output / 'mapping.json').read_text())
+                if old.get('context') != wanted: raise ValueError('Mapping inputs changed')
+                verify_bams(output, old)
+        except (OSError, ValueError, KeyError, TypeError):
+            archive(output)
+    output.mkdir(exist_ok=True)
+    prepare(root, output)
+    mapping = map_reads(output, tools, [], threads)
+    for method in methods:
+        directory = output / method
+        if directory.exists():
+            reuse = False
+            try:
+                previous = json.loads((directory / 'result.json').read_text())
+                wanted = dict(input_files=load_inputs(output)['files'], bam_files=mapping['bam_files'],
+                              tools=check_method(tools, method), device=device, seed=42, min_bin_size=50000,
+                              commands=method_commands(output, method, tools, threads, device, 42, 50000))
+                reuse = previous.get('status') == 'completed' and previous.get('context') == wanted
+                if reuse:
+                    reuse = all(sha(within(output / name, output)) == checksum for name, checksum in previous['files'].items())
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+            if not reuse: archive(directory)
+        execute_method(output, method, tools, threads, device, 42, 50000, export_package=False)
+    record = dict(status='completed', methods=methods, finished_utc=now(),
+                  input_manifest='binning/input_manifest.json',
+                  results={m: json.loads((output / m / 'result.json').read_text())['counts'] for m in methods})
+    atomic_json(output / 'binning_manifest.json', record)
+    return output / 'binning_manifest.json'
 
 
 def main(argv=None):

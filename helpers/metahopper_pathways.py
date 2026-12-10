@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Run or import PathwayGenie for one MetaHopper rank, preserving verified caches."""
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -18,7 +23,7 @@ import time
 
 from metahopper_pathway_view import read_results, safe_name, safe_path, sha256
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 MANAGED = {'-bin_dir', '--bin-dir', '-bin_ext', '--bin-ext', '-out', '--out', '-t', '--threads',
            '-j', '--jobs', '--hmm-dir', '--config', '--force', '--recursive'}
 

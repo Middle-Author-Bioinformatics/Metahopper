@@ -5,6 +5,11 @@ One rank is annotated, preventing duplicated calls on nested rank partitions.
 Original contig headers and raw Bakta outputs are retained for later modules.
 """
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import contextlib
 import csv
@@ -19,7 +24,7 @@ import time
 from collections import Counter
 from pathlib import Path
 
-from metahopper_graph import fasta, table
+from helpers.metahopper_graph import fasta, table
 
 SUMMARY_FIELDS = ['rank', 'bin', 'status', 'reason', 'length_bp', 'num_contigs', 'translation_table',
                   'translation_source', 'bacterial_fraction', 'cds', 'sorf', 'hypothetical_proteins',
@@ -348,7 +353,7 @@ def main():
         p.exit(1, f'ERROR: {e}\n')
     print('Annotation summary:', data['summary'])
     # Refresh existing reports without importing main-pipeline dependencies.
-    import metahopper_report as report
+    from helpers import metahopper_report as report
     opts = argparse.Namespace(no_fasta_stats=False, min_length=1000, max_points=25000,
                              include_uncoordinated=False, title=None)
     try:

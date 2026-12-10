@@ -1,6 +1,6 @@
 # Comparative gene-content matrices
 
-`metahopper_gene_content.py` is an optional postprocessor for paper-style
+`helpers/metahopper_gene_content.py` is an optional postprocessor for paper-style
 gene-content matrices: genes across columns, samples/bins down rows, and colours
 for gene status, with category strips when supplied. It runs on saved outputs and never repeats assembly,
 classification or annotation. This creates a separate cohort report; it does not
@@ -9,7 +9,7 @@ change the per-sample reports.
 Import the published SymCap-format table directly:
 
 ```bash
-python metahopper_gene_content.py \
+python helpers/metahopper_gene_content.py \
   --symcap-table /path/to/Sulcia_genome_contents_table.csv \
   --exclude-trna --exclude-uncharacterized \
   -o Sulcia_gene_content --pdf --png
@@ -27,7 +27,7 @@ your own metagenomes.
 Compare all eligible genera across saved MetaHopper samples:
 
 ```bash
-python metahopper_gene_content.py \
+python helpers/metahopper_gene_content.py \
   --source "$HOME/Jagiellonian/Aphrophora" \
   -o Symbiont_gene_content
 ```
@@ -110,7 +110,7 @@ establish genome completeness/biological absence.
 Run the audit alone, without creating figures:
 
 ```bash
-python metahopper_gene_content.py --source . --check-only -o Symbiont_gene_content
+python helpers/metahopper_gene_content.py --source . --check-only -o Symbiont_gene_content
 ```
 
 Complete the specific analyses listed in the TSV, then repeat the normal export

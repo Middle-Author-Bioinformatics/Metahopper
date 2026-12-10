@@ -9,9 +9,7 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-import metahopper_binning as b
-
-
+from helpers import metahopper_binning as b
 # A deliberately synthetic contract fixture. It emits SAM and uses pysam's
 # actual sorting/merging/indexing; its 'binners' only copy contigs, not ML results.
 TOOL = r'''
@@ -163,6 +161,49 @@ class SecondaryBinningTests(unittest.TestCase):
         self.assertEqual(b.sha(self.assembly),original)
         commands=b.method_commands(self.output,'taxvamb',self.tools,2,'cpu',42,10000)
         self.assertEqual(commands[0][-1],'-o')  # Explicitly disable accidental C-based binsplitting.
+
+    def test_main_pipeline_adapter_reuses_mapping_archives_changed_versions_and_packages_results(self):
+        # Raise the two positive contigs above the main adapter's bin export minimum.
+        for row in self.rows:
+            if row['contig'].startswith('MH_'):
+                self.records[row['contig']] = 'ACGT' * 7500; row['length_bp'] = 30000
+        self.assembly.write_text(''.join('>'+cid+'\n'+seq+'\n' for cid,seq in self.records.items()))
+        self.write_classes()
+        config = {'tools':self.tools}
+        record = b.run_pipeline_methods(self.run,config,['metabat2'],2)
+        output = self.run / 'binning'
+        self.assertTrue(record.is_file())
+        self.assertTrue(list((output/'metabat2/bins').glob('*.fasta')))
+        mapping = (output/'mapping.json').read_bytes(); result = (output/'metabat2/result.json').read_bytes()
+        b.run_pipeline_methods(self.run,config,['metabat2'],2)
+        self.assertEqual(mapping,(output/'mapping.json').read_bytes())
+        self.assertEqual(result,(output/'metabat2/result.json').read_bytes())
+        from helpers.metahopper_package import binning_assets
+        paths, status = binning_assets(self.run,lambda *_:None)
+        self.assertEqual(status,'completed')
+        self.assertTrue(any('/bins/' in name and name.endswith('.fasta') for name in paths))
+        self.assertFalse(any('/raw/' in name or '/bams/' in name for name in paths))
+        # The main report ZIP carries these candidate FASTAs, never their BAMs/raw files.
+        import argparse
+        from helpers.metahopper_report import RunLayout, build_report
+        from helpers.metahopper_package import create_package
+        (self.run/'final/bins').mkdir(exist_ok=True)
+        args = argparse.Namespace(min_length=0,max_points=25000,include_uncoordinated=False,
+            no_fasta_stats=False,title=None,graph=[],graph_max_nodes=4000000)
+        (self.run/'metahopper_report.html').write_text(build_report(RunLayout(self.run,'final'),args))
+        create_package(self.run,log=lambda *_:None)
+        with zipfile.ZipFile(self.run/'metahopper_portable.zip') as archive:
+            self.assertTrue(paths <= set(archive.namelist()))
+            self.assertFalse(any('/bams/' in n or '/raw/' in n for n in archive.namelist()))
+        bam = next((output/'bams').glob('*.bam'));Path(str(bam)+'.bai').unlink()
+        b.run_pipeline_methods(self.run,config,['metabat2'],2)
+        self.assertEqual(len(list(self.run.glob('binning.previous-*'))),1)
+        # Source changes make saved candidates ineligible for a current package.
+        self.classification.write_text(self.classification.read_text().replace('Alpha','Changed'))
+        paths,status = binning_assets(self.run,lambda *_:None)
+        self.assertFalse(paths);self.assertIn('omitted',status)
+        b.run_pipeline_methods(self.run,config,['metabat2'],2)
+        self.assertEqual(len(list(self.run.glob('binning.previous-*'))),2)
 
     def test_normalization_rejects_overlap_unknown_contigs_or_altered_sequences(self):
         b.prepare(self.run,self.output)

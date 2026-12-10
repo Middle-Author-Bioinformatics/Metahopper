@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Create a self-contained results ZIP without reads or analysis intermediates."""
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import hashlib
 from html.parser import HTMLParser
@@ -49,10 +54,44 @@ def digest(path):
     return result.hexdigest()
 
 
+def binning_assets(root, log):
+    """Only current, verified candidate outputs; exclude BAMs and native workspaces."""
+    output = root / 'binning'
+    if not output.exists(): return set(), 'not_run'
+    from helpers.metahopper_binning import load_inputs
+    try:
+        inputs = load_inputs(output)
+        if Path(inputs['context']['run']).resolve() != root:
+            raise ValueError('Candidate bins belong to another run')
+        record = json.loads((output / 'binning_manifest.json').read_text())
+        if record.get('status') != 'completed': raise ValueError('Candidate binning is incomplete')
+        paths = set(inputs['files']) | {'input_manifest.json', 'binning_manifest.json'}
+        for name in ('commands.jsonl', 'mapping.log'):
+            if (output / name).is_file(): paths.add(name)
+        for method in record['methods']:
+            if method not in ('metabat2', 'comebin', 'taxvamb'): raise ValueError('Unknown binning method')
+            result = json.loads((output / method / 'result.json').read_text())
+            if result.get('status') != 'completed' or result['context']['input_files'] != inputs['files']:
+                raise ValueError('Candidate method is incomplete or stale: ' + method)
+            for name, checksum in result['files'].items():
+                if not name.startswith(method + '/') or '/raw/' in name or '/bams/' in name:
+                    raise ValueError('Unexpected candidate result path: ' + name)
+                if digest(safe_source(output, name)) != checksum:
+                    raise ValueError('Candidate result changed: ' + name)
+                paths.add(name)
+            paths.add(method + '/result.json')
+            if (output / method / 'run.log').is_file(): paths.add(method + '/run.log')
+        return {'binning/' + name for name in paths}, 'completed'
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        note = 'Candidate bins omitted: ' + str(exc)
+        log(note)
+        return set(), note
+
+
 def create_package(root, report=None, output=None, log=print, graph_max_nodes=4000000):
     """All referenced assets or an explicit failure; never silently omit bins/graphs."""
-    from metahopper_report import RunLayout
-    from metahopper_graph import build_catalog
+    from helpers.metahopper_report import RunLayout
+    from helpers.metahopper_graph import build_catalog
     from metahopper_run_info import run_files
     root = Path(root).resolve()
     report = Path(report or root / 'metahopper_report.html').resolve()
@@ -106,15 +145,17 @@ def create_package(root, report=None, output=None, log=print, graph_max_nodes=40
                      'qc/fastp.html', 'qc/fastp.json', 'qc/read_manifest.json', 'host_filter/summary.json',
                      'report_support/run_info.json', 'report_support/full_run.log'):
             if (root / name).is_file(): required.add(name)
-        for directory in (layout.base / 'annotation', layout.base / 'pathways', root / 'inspection', root / 'ai_summary'):
+        for directory in (layout.base / 'annotation', layout.base / 'pathways', root / 'inspection'):
             for path in directory.rglob('*') if directory.is_dir() else ():
                 if path.is_file() and path.suffix.lower() in {'.json', '.tsv', '.csv', '.txt', '.log', '.html', '.svg', '.png', '.pdf', '.faa', '.ffn', '.fna', '.gff', '.gff3', '.gbk', '.gbff', '.nwk', '.treefile'}:
                     required.add(path.relative_to(root).as_posix())
+        candidate_paths, candidate_status = binning_assets(root, log)
+        required.update(candidate_paths)
         sources = {logical: safe_source(root, logical) for logical in sorted(required)}
         if output in sources.values() or report in sources.values():
             raise ValueError('Output/report path collides with a required asset')
         manifest = dict(schema='metahopper-portable-1', run_name=root.name, stage=stage,
-                        fasta=fasta_logical, files={},
+                        fasta=fasta_logical, files={}, binning_status=candidate_status,
                         note='Results-only package; full source graphs retained. No raw reads, BAMs, databases or analysis work directory.')
         for logical, path in sources.items():
             manifest['files'][logical] = dict(path=logical, size=path.stat().st_size, sha256=digest(path))
@@ -131,11 +172,12 @@ def create_package(root, report=None, output=None, log=print, graph_max_nodes=40
         encoded = json.dumps(manifest, separators=(',', ':')).replace('<', '\\u003c').replace('&', '\\u0026')
         # An S3 manifest/bridge is deliberately not carried into an offline deliverable.
         html = re.sub(r'<script\b[^>]*\bid=["\']metahopper-assets["\'][^>]*>[\s\S]*?</script>', '', html, flags=re.I)
-        portable_js = Path(__file__).with_name('metahopper_portable.js').read_text()
+        portable_js = (_Path(__file__).resolve().parents[1] / 'metahopper_portable.js').read_text()
         inserted = '<script id="metahopper-portable-assets" type="application/json">' + encoded + '</script><script>' + portable_js + '</script>'
         html = re.sub(r'</body>', lambda _: inserted + '</body>', html, count=1, flags=re.I)
         instructions = ('MetaHopper portable report\n\nExtract this entire ZIP, then open metahopper_report.html.\n'
                         'Bin FASTA, annotation and log links work from the preserved folders.\n'
+                        'When present, binning/ contains additional candidate bin FASTAs and membership tables.\n'
                         'For automatic graph/selected-sequence exports, choose the extracted folder using\n'
                         '“Open companion folder” in the report. Browsers require this local-file permission.\n'
                         'Alternatively choose the assembly FASTA/GFA in their individual file pickers.\n'

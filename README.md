@@ -23,7 +23,7 @@ no hosted documentation URL is assumed yet.
 | Install all tools and reuse or download databases | [Full installation](docs/installation.md) |
 | Prepare databases and tool environments | [Configuration](docs/configuration.md) |
 | Analyze reads or supply an assembly + GFA | [Usage](docs/usage.md) |
-| Use one CLI for individual samples and explicit local batches | [Command-line workshop](docs/cli-workshop.md) |
+| Work with saved runs and collections | [Helpers and collections](docs/helpers.md) |
 | Generate separate MetaBAT2, COMEbin or TaxVAMB candidate bins | [Secondary binning](docs/secondary-binning.md) |
 | Retain passing pairs, merged fragments and orphans | [Read QC](docs/read-qc.md) |
 | Remove reference-matching host reads before assembly | [Host subtraction](docs/host-filtering.md) |
@@ -56,11 +56,9 @@ preserve existing working databases when updating the code.
 
 ## Run
 
-For workshop and in-house use, `python metahopper_cli.py --help` provides one
-entry point for analysis, saved-bin postprocessing, explicit manifest batches,
-provenance audits and portable exports. It forwards existing module arguments;
-the commands below remain supported. Nothing in the local batch interface
-publishes or uploads results. See the [CLI workshop](docs/cli-workshop.md).
+Run the main pipeline with `python MetaHopper.py`, as before. Standalone tools
+live in `helpers/`: add analyses to saved runs, summarize a collection, generate
+gene-content matrices, or refresh portable reports. See [helpers and collections](docs/helpers.md).
 
 A full paired-read analysis after completing installation:
 
@@ -92,7 +90,7 @@ Recipients extract the ZIP and open the HTML offline. See [portable sharing](doc
 
 ```bash
 python MetaHopper.py --resume /data/project/Sample01
-python metahopper_report.py -i /data/project/Sample01
+python helpers/metahopper_report.py -i /data/project/Sample01
 ```
 
 Resume reuses verified compatible stages; the report command only rebuilds

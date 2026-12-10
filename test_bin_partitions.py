@@ -5,10 +5,10 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import metahopper_report as report
+from helpers import metahopper_report as report
 from metahopper_taxonomy import assembly_partition, is_unbinned, taxonomy_summary
 from metahopper_report_figures import assembly_context
-import metahopper_postprocess as postprocess
+from helpers import metahopper_postprocess as postprocess
 import MetaHopper as pipeline
 
 

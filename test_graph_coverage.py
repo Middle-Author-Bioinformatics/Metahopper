@@ -9,7 +9,7 @@ from unittest.mock import Mock
 
 import MetaHopper as pipeline
 from graph_browser_fixture import fixture
-from metahopper_graph import build_catalog
+from helpers.metahopper_graph import build_catalog
 from metahopper_state import Checkpoints
 
 

@@ -6,7 +6,7 @@ const {execFileSync} = require('node:child_process');
 function fixture(ranks) {
   return JSON.parse(execFileSync('python3', ['-c', String.raw`
 import json, re, sys
-import metahopper_report as report
+from helpers import metahopper_report as report
 rows, partitions = [], {}
 for i, rank in enumerate(json.loads(sys.argv[1])):
     bins = [dict(rank=rank, unclassified=False, bin='Shared_taxon' if j == 0 else rank + '_bin_' + str(j),

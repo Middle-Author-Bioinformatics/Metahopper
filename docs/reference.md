@@ -9,18 +9,19 @@ standard library. External analyses need their configured tools/databases.
 
 | Command | Purpose |
 | --- | --- |
-| `python metahopper_cli.py --help` | Unified local dispatcher, explicit manifest batches and provenance audit; [workshop guide](cli-workshop.md) |
-| `python metahopper_cli.py binning run -i RUN --method metabat2 -c CONFIG` | Separate post-run candidate bins; also COMEbin/TaxVAMB; [guide](secondary-binning.md) |
+| `python helpers/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
+| `python helpers/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
+| `python helpers/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
-| `python metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
-| `python metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
-| `python metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
-| `python metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
-| `python metahopper_pathways.py check` | Validate bundled HMM panel and executables |
-| `python metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
-| `python metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
-| `python metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
-| `python metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
+| `python helpers/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
+| `python helpers/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
+| `python helpers/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
+| `python helpers/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
+| `python helpers/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
+| `python helpers/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
+| `python helpers/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
+| `python helpers/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
+| `python helpers/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
 
 ## Main pipeline flags
 
@@ -112,6 +113,16 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--walk-rounds` | `1` | 1 or 2 bounded recruitment rounds |
 | `--walk-timeout` | `120` | Shared time budget in seconds; at most 1800 |
 
+### Additional genome bin versions
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `--binning metabat2 comebin taxvamb` | off | Run one or more chosen backends on retained prokaryotic contigs |
+| `--binning-device cpu` | `cpu` | Device for neural backends; `cuda` requires a compatible installation |
+| `--binning none` | — | Disable saved binning choices on resume |
+
+See [binning](secondary-binning.md) for installation and outputs.
+
 ### Binarena and report
 
 | Option | Default | Description / choices |
@@ -129,7 +140,7 @@ See [host subtraction](host-filtering.md) for reference choice and limitations.
 | `--skip-report` | `False` |  |
 | `--skip-portable` | `False` | Skip the results-only ZIP |
 | `--skip-phyloflash` | `False` |  |
-| `--checkm` | `False` | Run CheckM on final bins (off by default; the batch wrapper enables it) |
+| `--checkm` | `False` | Run CheckM on final bins (off by default) |
 
 ### Per-bin annotation
 

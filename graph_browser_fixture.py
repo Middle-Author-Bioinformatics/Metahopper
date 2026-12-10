@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 
-from metahopper_report import RunLayout, build_report
+from helpers.metahopper_report import RunLayout, build_report
 
 
 def fixture(root):
@@ -25,8 +25,8 @@ def fixture(root):
           ''.join(f'{cid}\toriginal\tphylum\tTest\t{sid}\n' for cid, sid, _ in records))
     write('final/classification/contig_classification.tsv', 'contig\tlength_bp\tmean_depth\n' +
           ''.join(f'{cid}\t{len(seq)}\t{i * 10}\n' for i, (cid, _, seq) in enumerate(records)))
-    write('final/binarena/binarena_input.tsv', 'ID\tlength\tGC\tcoverage\t4PC1\t4PC2\tbin\n' +
-          ''.join(f'{cid}\t{len(seq)}\t50\t{i * 10}\t{i}\t{i*i}\tTest\n' for i, (cid, _, seq) in enumerate(records)))
+    write('final/binarena/binarena_input.tsv', 'ID\tlength\tGC\tcoverage\t4PC1\t4PC2\tbin\tcoding_density\ttriage\tretained\n' +
+          ''.join(f'{cid}\t{len(seq)}\t50\t{i * 10}\t{i}\t{i*i}\tTest\t{i/10}\tsearch\ttrue\n' for i, (cid, _, seq) in enumerate(records)))
     write('assembly/preliminary_graph.gfa', 'H\tVN:Z:1.0\n' +
           ''.join(f'S\t{sid}\t{seq}' + ('\tdp:f:50' if sid == 'seg_2' else '') + '\n' for _, sid, seq in records) +
           'S\tcontext\t' + 'G' * 500 + '\n' +

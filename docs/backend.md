@@ -2,8 +2,8 @@
 
 Run MetaHopper on your analysis server as described in [Running an analysis](usage.md).
 Each completed run normally creates `metahopper_portable.zip` in its output folder.
-For a workshop-oriented command set and generic local batches, start with the
-[command-line workshop](cli-workshop.md). Secondary candidate MAG versions are
+For standalone tools and local batches, start with the
+[helpers guide](helpers.md). Secondary candidate MAG versions are
 covered in [MetaBAT2, COMEbin and TaxVAMB](secondary-binning.md).
 
 ## Refresh a local report
@@ -12,7 +12,7 @@ To rebuild the HTML and ZIP from saved results:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/metahopper_report.py" -i /data/project/Sample01
+python "$HOME/bin/MetaHopper/helpers/metahopper_report.py" -i /data/project/Sample01
 ```
 
 This uses saved results and does not rerun assembly, classification, CheckM,
@@ -31,7 +31,7 @@ for graph and sequence exports.
 Annotate selected current bacterial bins:
 
 ```bash
-python "$HOME/bin/MetaHopper/metahopper_annotate.py" \
+python "$HOME/bin/MetaHopper/helpers/metahopper_annotate.py" \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final --bins YOUR_BIN_STEM -t 24
 ```
@@ -39,16 +39,16 @@ python "$HOME/bin/MetaHopper/metahopper_annotate.py" \
 Run/reuse pathways separately:
 
 ```bash
-python "$HOME/bin/MetaHopper/metahopper_pathways.py" run \
+python "$HOME/bin/MetaHopper/helpers/metahopper_pathways.py" run \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final -t 24 -j 3
-python "$HOME/bin/MetaHopper/metahopper_report.py" -i /data/project/Sample01
+python "$HOME/bin/MetaHopper/helpers/metahopper_report.py" -i /data/project/Sample01
 ```
 
 For **CheckM only** across completed final genus bins:
 
 ```bash
-python "$HOME/bin/MetaHopper/metahopper_postprocess.py" \
+python "$HOME/bin/MetaHopper/helpers/metahopper_postprocess.py" \
   --source /data/project -c /data/config/metahopper.json \
   --checkm-only --skip-report -t 24 --memory 64
 ```

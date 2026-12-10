@@ -14,6 +14,18 @@ sandbox.FileReader=class{readAsText(blob){blob.text().then(text=>{this.result=te
 vm.runInNewContext(script,sandbox,{timeout:10000});
 const el=id=>elements.get(id),cv=el('cv');
 function wheel(delta){let prevented=false;cv.listeners.wheel({clientX:420,clientY:200,deltaY:delta,preventDefault(){prevented=true;}});return prevented;}
+assert(!el('c').options.some(o=>['triage','retained','refinement_status'].includes(o.value)),'internal flags remain in colour choices');
+for(const metric of ['length','GC','coverage','coding_density'])assert(el('size-by').options.some(o=>o.value===metric));
+el('size-by').value='coverage';el('size-scale').value='lin';el('size-by').onchange();
+const values=initial.scatter.numeric.coverage,zero=values.indexOf(0),maximum=values.indexOf(Math.max(...values)),middle=values.findIndex(v=>v>0&&v<Math.max(...values));
+const linear=canvasFills.map(x=>x.point.r);assert.equal(linear[zero],2.2,'zero coverage should have a finite minimum radius');
+el('size-scale').value='sq';el('size-scale').onchange();const squared=canvasFills.map(x=>x.point.r);
+assert(squared[middle]<linear[middle]);assert.equal(squared[maximum],linear[maximum]);
+el('size-scale').value='cube';el('size-scale').onchange();assert(canvasFills[middle].point.r<squared[middle]);
+el('size-scale').value='sqrt';el('size-scale').onchange();assert(canvasFills[middle].point.r>linear[middle]);
+el('size-scale').value='log';el('size-scale').onchange();assert(canvasFills.every(x=>Number.isFinite(x.point.r)));
+el('size-by').value='uniform';el('size-by').onchange();assert(canvasFills.every(x=>x.point.r===4.5));
+el('size-by').value='length';el('size-scale').value='sqrt';el('size-by').onchange();
 const original=canvasFills.map(x=>({...x.point}));
 assert(!wheel(-200),'normal scrolling was intercepted before enabling zoom');
 el('scatter-zoom').click();assert.equal(el('scatter-zoom').attributes['aria-pressed'],'true');
@@ -28,6 +40,7 @@ el('scatter-zoom').click();assert(wheel(-100));assert(canvasFills.every(x=>Numbe
 el('xs').value='lin';el('xs').onchange();
 cv.listeners.mousedown({clientX:0,clientY:0});for(const [x,y] of [[1000,0],[1000,520],[0,520],[0,0]])cv.listeners.mousemove({clientX:x,clientY:y});events.mouseup({shiftKey:false});
 assert.equal(window.MHBinarenaView.capture().length,4);
+el('size-by').value='GC';el('size-by').onchange();assert.equal(window.MHBinarenaView.capture().length,4,'sizing discarded selection');
 function nodeGroups(){const svg=el('graph-stage').children[0];return svg.children.find(n=>n.tagName==='g').children.filter(n=>n.tagName==='g');}
 (async()=>{
  await el('graph-open').click();

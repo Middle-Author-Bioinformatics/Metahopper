@@ -450,29 +450,27 @@ def validate(args, config):
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
             raise ValueError(f'tools.{name} must be an executable/prefix array')
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
-    if args.inspect != 'off' and not (HERE / 'metahopper_inspect.py').is_file():
-        raise ValueError('metahopper_inspect.py must sit next to metahopper.py (or use --inspect off)')
-    if not (HERE / 'metahopper_report.py').is_file() and not args.skip_report:
-        raise ValueError('metahopper_report.py must sit next to metahopper.py (or use --skip-report)')
+    if args.inspect != 'off' and not (HERE / 'helpers/metahopper_inspect.py').is_file():
+        raise ValueError('helpers/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
+    if not (HERE / 'helpers/metahopper_report.py').is_file() and not args.skip_report:
+        raise ValueError('helpers/metahopper_report.py is missing from this checkout (or use --skip-report)')
     if args.threads < 1 or args.memory < 4: raise ValueError('Use at least 1 thread and 4 GB memory.')
     if getattr(args, 'qc_min_length', 50) < 30: raise ValueError('--qc-min-length must be at least 30 bp')
     if getattr(args, 'annotate', None) == 'bakta':
-        from metahopper_annotate import validate_config
+        from helpers.metahopper_annotate import validate_config
         validate_config(config)
         if args.annotation_rank not in args.ranks:
             raise ValueError('--annotation-rank must be one of --ranks')
         if args.annotation_timeout_h < 0:
             raise ValueError('--annotation-timeout-h must be nonnegative')
     if getattr(args, 'pathways', None) == 'pathwaygenie':
-        from metahopper_pathways import preflight_runtime
+        from helpers.metahopper_pathways import preflight_runtime
         preflight_runtime(config, args.threads, args.pathway_jobs)
         if args.pathway_rank not in args.ranks:
             raise ValueError('--pathway-rank must be one of --ranks')
-    if getattr(args, 'ai_summary', False):
-        from metahopper_ai_summary import load_settings, preflight
-        preflight(load_settings(getattr(args, 'ai_summary_config', None), config))
-        if args.ai_summary_rank not in args.ranks:
-            raise ValueError('--ai-summary-rank must be one of --ranks')
+    if getattr(args, 'binning', []):
+        from helpers.metahopper_binning import check_method
+        for method in args.binning: check_method(config.get('tools', {}), method)
     import pysam, sklearn, numpy  # noqa: F401  (fail early if missing)
 
 
@@ -550,7 +548,7 @@ def stage_host_filter(runner, args, out, reads, ck):
 
 def stage_megahit_graph(out, ck, force=False):
     """Save the optional graph independently of the expensive assembly cache."""
-    from metahopper_graph import export_megahit_graph
+    from helpers.metahopper_graph import export_megahit_graph
     directory = out / 'megahit'
     outputs = [directory / 'assembly.gfa', directory / 'assembly_graph.json']
     cached = ck.get('megahit_graph', inputs=[directory / 'final.contigs.fa'],
@@ -728,6 +726,8 @@ def run_pipeline(args, config, out):
         shutil.copy2(out / 'run.json', legacy_run)
     ck = Checkpoints(out, force=getattr(args, 'force_overwrite', False),
                      contexts=checkpoint_context(args, config), previous_contexts=previous_contexts, log=note)
+    ck.status['steps'].pop('ai_summary', None)
+    if not getattr(args, 'binning', []): ck.status['steps'].pop('binning', None)
     manifest = dict(version=VERSION, arguments={k: v for k, v in vars(args).items()}, config=config,
                     start=time.strftime('%FT%T%z'), status='running')
     atomic_json(out / 'run.json', manifest)
@@ -893,7 +893,7 @@ def run_pipeline(args, config, out):
         else:
             ck.skip('checkm', 'Disabled; use --checkm to assess final bins')
         if getattr(args, 'annotate', None) == 'bakta':
-            from metahopper_annotate import annotate_run
+            from helpers.metahopper_annotate import annotate_run
             ck.start('annotation', 'Per-bin Bakta caches are checked individually')
             note(f'     Bakta annotation at {args.annotation_rank} rank')
             annotation = annotate_run(out, config, args.annotation_rank, 'final', args.threads,
@@ -908,7 +908,7 @@ def run_pipeline(args, config, out):
         else:
             ck.skip('annotation', 'Disabled; use --annotate bakta')
         if getattr(args, 'pathways', None) == 'pathwaygenie':
-            from metahopper_pathways import run_pathways
+            from helpers.metahopper_pathways import run_pathways
             ck.start('pathways', 'PathwayGenie validates per-bin Prodigal/HMMER caches')
             pathways = run_pathways(out, config, args.pathway_rank, 'final', args.threads,
                                     args.pathway_jobs, force=getattr(args, 'force_overwrite', False), log=note)
@@ -919,7 +919,6 @@ def run_pipeline(args, config, out):
                 ck.done('pathways', [pathways['manifest']])
         else:
             ck.skip('pathways', 'Disabled; use --pathways pathwaygenie')
-        stage_ai_summary(args, config, out, ck, warnings)
         if args.inspect != 'off': stage_inspect(args, out, R, reads, ck)
         else: ck.skip('inspection', 'Disabled by --inspect off')
         if not args.skip_report:
@@ -939,9 +938,11 @@ def run_pipeline(args, config, out):
         ck.finish('failed' if manifest['status'] == 'failed' else 'completed_with_warnings' if warnings or failed else 'completed')
         if warnings: (out / 'logs' / 'warnings.txt').write_text('\n'.join(warnings) + '\n')
     for w in warnings: note('WARNING: ' + w)
+    if getattr(args, 'binning', []):
+        stage_binning(args, config, out, ck, manifest, t0)
     if not args.skip_report and not getattr(args, 'skip_portable', False) and (out / 'metahopper_report.html').is_file():
         try:
-            from metahopper_package import create_package
+            from helpers.metahopper_package import create_package
             create_package(out, log=note)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             message = 'Portable package not created: ' + str(exc) + '; HTML and scientific outputs retained. See portable_package.json.'
@@ -1275,7 +1276,7 @@ def stage_inspect(args, out, R, reads, ck):
               legacy_path=out / 'inspection/inspection.json'): return
     note(f'11   Inspection ({args.inspect}) with metahopper_inspect.py')
     try:
-        spec = importlib.util.spec_from_file_location('metahopper_inspect', HERE / 'metahopper_inspect.py')
+        spec = importlib.util.spec_from_file_location('metahopper_inspect', HERE / 'helpers/metahopper_inspect.py')
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         dataset = read_set(reads)
         result = module.inspect_run(out, mode=args.inspect, references=args.references, threads=args.threads,
@@ -1295,31 +1296,10 @@ def stage_inspect(args, out, R, reads, ck):
         ck.fail('inspection', str(e))
 
 
-def stage_ai_summary(args, config, out, ck, warnings):
-    """Optional paid inference on saved evidence; never runs from report refresh."""
-    if not getattr(args, 'ai_summary', False):
-        ck.skip('ai_summary', 'Disabled; use --ai-summary with explicit model configuration')
-        return
-    from metahopper_ai_summary import load_settings, summarize_run
-    ck.start('ai_summary', 'Evidence summary and optional model interpretation')
-    try:
-        result = summarize_run(out, load_settings(getattr(args, 'ai_summary_config', None), config),
-                               args.ai_summary_rank, 'final')
-        if result['status'] != 'completed':
-            raise ValueError(result.get('error') or 'AI summary incomplete')
-        ck.done('ai_summary', [Path(result['directory']) / name for name in
-                              ('result.json', 'evidence.json', 'sources.json', 'summary.md', 'summary.html')])
-        note('     AI summary: ' + str(Path(result['directory']) / 'summary.html'))
-    except (OSError, ValueError, TypeError, RuntimeError) as exc:
-        message = 'AI summary did not complete; deterministic evidence may be available. ' + str(exc)
-        warnings.append(message)
-        ck.fail('ai_summary', message)
-
-
 def write_report(out, args):
     """Always refresh report presentation, including on a fully cached run."""
     import importlib.util
-    script = HERE / 'metahopper_report.py'
+    script = HERE / 'helpers/metahopper_report.py'
     try:
         spec = importlib.util.spec_from_file_location('metahopper_report', script)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
@@ -1334,6 +1314,31 @@ def write_report(out, args):
     except Exception as e:  # a report failure must not fail a finished run
         note(f'WARNING: report not written ({type(e).__name__}: {e}); run metahopper_report.py -i {out}')
         return False
+
+
+def stage_binning(args, config, out, ck, manifest, started):
+    """Alternative candidate bins are an explicit stage of the normal run command."""
+    from helpers.metahopper_binning import run_pipeline_methods
+    ck.status['status'] = 'running'
+    ck.status.pop('finished_at', None)
+    manifest['binning'] = dict(status='running', methods=args.binning)
+    atomic_json(out / 'run.json', manifest)
+    ck.start('binning', 'Candidate bin versions: ' + ', '.join(args.binning))
+    try:
+        record = run_pipeline_methods(out, config, args.binning, args.threads, args.binning_device,
+                                      force=getattr(args, 'force_overwrite', False))
+        ck.done('binning', [record])
+        manifest['binning']['status'] = 'completed'
+    except BaseException as exc:
+        manifest['binning']['status'] = 'failed'
+        manifest.update(status='failed', error='Binning: ' + str(exc))
+        ck.fail('binning', str(exc)); ck.finish('failed')
+        raise
+    finally:
+        manifest.update(end=time.strftime('%FT%T%z'), hours=round((time.time() - started) / 3600, 3))
+        atomic_json(out / 'run.json', manifest)
+    failed = any(step.get('status') == 'failed' for step in ck.status['steps'].values())
+    ck.finish('completed_with_warnings' if manifest.get('warnings') or failed else 'completed')
 
 
 def parse_args(argv=None):
@@ -1407,7 +1412,7 @@ def parse_args(argv=None):
     g.add_argument('--skip-report', action='store_true')
     g.add_argument('--skip-portable', action='store_true', help='Do not create the results-only ZIP after the report')
     g.add_argument('--skip-phyloflash', action='store_true')
-    g.add_argument('--checkm', action='store_true', help='Run CheckM on final bins (off by default; the batch wrapper enables it)')
+    g.add_argument('--checkm', action='store_true', help='Run CheckM on final bins (off by default)')
     g = p.add_argument_group('per-bin annotation')
     g.add_argument('--annotate', choices=['bakta'], help='Annotate final bacterial bins; requires config.bakta_db')
     g.add_argument('--annotation-rank', default='genus', help='Annotate one rank to avoid duplicating nested bins')
@@ -1418,16 +1423,18 @@ def parse_args(argv=None):
     g.add_argument('--pathways', choices=['pathwaygenie'], help='Run HMM pathway annotation before report generation')
     g.add_argument('--pathway-rank', default='genus', help='One rank for HMM pathway annotation (default genus)')
     g.add_argument('--pathway-jobs', type=int, default=3, help='Concurrent bins; shares the --threads worker budget')
-    g = p.add_argument_group('optional AI interpretation')
-    g.add_argument('--ai-summary', action='store_true', help='Call configured model on saved metrics/pathway evidence, after optional analyses')
-    g.add_argument('--ai-summary-config', help='AI JSON settings file; otherwise use config.ai_summary')
-    g.add_argument('--ai-summary-rank', default='genus', help='One rank only, to avoid double-counting nested partitions')
+    g = p.add_argument_group('additional genome bin versions')
+    g.add_argument('--binning', nargs='+', choices=['none', 'metabat2', 'comebin', 'taxvamb'], default=[],
+                   help='Generate candidate bins from retained prokaryotic contigs; off by default. Use none to disable on resume.')
+    g.add_argument('--binning-device', choices=['cpu', 'cuda'], default='cpu', help='Device for neural binners')
     tokens = list(sys.argv[1:] if argv is None else argv)
     args = p.parse_args(tokens)
     try:
         if args.resume:
             saved = json.loads((Path(args.resume) / 'run.json').read_text())['arguments']
             prev = dict(vars(p.parse_args([])), **saved)
+            for retired in ('ai_summary', 'ai_summary_config', 'ai_summary_rank'):
+                prev.pop(retired, None)
             prev.pop('portable_max_mb', None)  # Discard the retired archive limit from older runs.
             # Force applies only to this invocation, and explicit CLI choices can
             # add optional stages or adjust resources on a resumed run.
@@ -1443,8 +1450,10 @@ def parse_args(argv=None):
             args = argparse.Namespace(**prev)
         elif not (args.read1 and args.out and args.config):
             p.error('-1, -o and -c are required unless using --resume RUN_DIR')
-        if args.ai_summary_config and not args.ai_summary:
-            p.error('--ai-summary-config requires --ai-summary')
+        if 'none' in args.binning:
+            if len(args.binning) != 1: p.error('--binning none cannot be combined with a method')
+            args.binning = []
+        args.binning = list(dict.fromkeys(args.binning))
         if args.assembly_graph and not args.assembly:
             p.error('--assembly-graph requires --assembly with its matching FASTA')
         if args.bounded_kmer_walk and args.skip_reassembly:
