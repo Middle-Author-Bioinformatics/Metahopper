@@ -116,3 +116,11 @@ launcher. See [PathwayGenie](pathways.md) before editing the assay definitions.
 Keep database paths, server credentials and client data out of documentation
 examples committed to Git. The saved run configuration is part of provenance;
 keep credentials in normal server credential stores rather than this JSON.
+
+## Additional genome binning
+
+After the main installation, follow the [binning installation](secondary-binning.md#install-all-three-backends-on-an-existing-server)
+for the `mh-metabat2`, `mh-comebin` and `mh-taxvamb` environments, the saved CheckM
+reference-data setting, configuration update and verification commands. The
+configuration keys are `tools.metabat2`, `tools.jgi_summarize_bam_contig_depths`,
+`tools.comebin` and `tools.vamb`. They are used only for explicitly requested methods.
