@@ -1,5 +1,10 @@
 """Audit the saved inputs needed for a gene-content comparison; never run analyses."""
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import csv
 import io
 import json
@@ -8,9 +13,9 @@ from pathlib import Path
 
 
 def inspect_runs(runs, rank='genus', stage='final', bins=(), require_quality=True):
-    from metahopper_gene_content import named_genus, observations, run_metadata
-    from metahopper_gene_content_hmm import load_results
-    from metahopper_report import read_tsv
+    from helpers.metahopper_gene_content import named_genus, observations, run_metadata
+    from helpers.metahopper_gene_content_hmm import load_results
+    from helpers.metahopper_report import read_tsv
     if any(not name or Path(name).name != name or name in ('.', '..') for name in (rank, *bins)):
         raise ValueError('Rank and bin names must be single filename components')
     records = run_metadata(runs, rank, stage)

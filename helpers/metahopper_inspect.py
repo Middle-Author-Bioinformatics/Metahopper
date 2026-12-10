@@ -5,6 +5,11 @@ Standalone: python metahopper_inspect.py -i RUN --references REFERENCES -t 24
 One genome per FASTA (multi-contig allowed); group references in genus subfolders.
 See MetaHopper_inspection_README.md for evidence limits and reference metadata.
 """
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import csv
 import gzip
@@ -647,7 +652,7 @@ def main():
                      min_completeness=a.min_completeness, coverage_window=a.coverage_window)
     # Regenerate the existing self-contained report without rerunning assembly.
     try:
-        import metahopper_report as report
+        from helpers import metahopper_report as report
         opts=argparse.Namespace(no_fasta_stats=False,min_length=1000,max_points=25000,
                                include_uncoordinated=False,title=None)
         (a.input/'metahopper_report.html').write_text(report.build_report(report.RunLayout(a.input,'auto'),opts))

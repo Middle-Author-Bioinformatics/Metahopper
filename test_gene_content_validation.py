@@ -8,8 +8,8 @@ import sys
 import tempfile
 import unittest
 
-import metahopper_gene_content as gc
-from metahopper_gene_content_validation import inspect_runs
+from helpers import metahopper_gene_content as gc
+from helpers.metahopper_gene_content_validation import inspect_runs
 from pathway_test_fixture import fixture, write_csv
 
 

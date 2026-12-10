@@ -9,9 +9,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-import metahopper_gene_content as gc
-
-
+from helpers import metahopper_gene_content as gc
 class GeneContentTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()

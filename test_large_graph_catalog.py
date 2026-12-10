@@ -5,9 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import metahopper_graph as graph
-
-
+from helpers import metahopper_graph as graph
 def node(name):
     return dict(id=str(name),length=9,depth=None,sequence_present=False)
 

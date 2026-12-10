@@ -12,8 +12,8 @@ import unittest
 from unittest.mock import patch
 
 import MetaHopper as pipeline
-import metahopper_graph as graph
-import metahopper_report as report
+from helpers import metahopper_graph as graph
+from helpers import metahopper_report as report
 from metahopper_state import Checkpoints
 
 

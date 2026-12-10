@@ -6,11 +6,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import metahopper_graph as graph
-import metahopper_annotate as ann
-import metahopper_report as report
-
-
+from helpers import metahopper_graph as graph
+from helpers import metahopper_annotate as ann
+from helpers import metahopper_report as report
 def write(path, text):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text)

@@ -6,6 +6,11 @@ known source graph, or unique exact sequence matches (either strand). Numeric
 contig suffixes and taxonomic co-membership are never used to invent links.
 """
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import csv
 import gzip

@@ -191,6 +191,37 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(state['steps']['checkm']['status'], 'reused')
         self.assertIn('95.00', (self.out / 'metahopper_report.html').read_text())
 
+    def test_binning_addition_reuses_core_and_failed_method_can_resume(self):
+        self.execute(); first = self.counts.copy()
+        def candidate(root, config, methods, threads, device, force=False):
+            self.assertEqual(json.loads((root / 'run.json').read_text())['status'], 'completed')
+            self.assertEqual(methods, ['metabat2'])
+            return write(root / 'binning/binning_manifest.json', '{"status":"completed","methods":[]}')
+        with patch('helpers.metahopper_binning.run_pipeline_methods', side_effect=candidate) as backend:
+            self.execute(['--binning', 'metabat2'], resume=True)
+            self.assertEqual(backend.call_count, 1)
+        self.assertEqual(self.counts, first)
+        self.assertEqual(json.loads((self.out / 'pipeline_status.json').read_text())['steps']['binning']['status'], 'completed')
+        with patch('helpers.metahopper_binning.run_pipeline_methods', side_effect=ValueError('candidate failure')):
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit): self.execute(resume=True)
+        self.assertEqual(json.loads((self.out / 'run.json').read_text())['status'], 'failed')
+        self.assertEqual(json.loads((self.out / 'pipeline_status.json').read_text())['steps']['binning']['status'], 'failed')
+        with patch('helpers.metahopper_binning.run_pipeline_methods', side_effect=candidate): self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+        self.execute(['--binning', 'none'], resume=True)
+        self.assertNotIn('binning', json.loads((self.out / 'pipeline_status.json').read_text())['steps'])
+
+    def test_resume_discards_retired_ai_settings_and_rejects_removed_option(self):
+        self.execute(); first = self.counts.copy()
+        path = self.out / 'run.json'; saved = json.loads(path.read_text())
+        saved['arguments'].update(ai_summary=True, ai_summary_config='/missing/config', ai_summary_rank='genus')
+        path.write_text(json.dumps(saved))
+        self.execute(resume=True)
+        self.assertEqual(self.counts, first)
+        self.assertFalse(any(k.startswith('ai_summary') for k in json.loads(path.read_text())['arguments']))
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            pipeline.parse_args(self.tokens + ['--ai-summary'])
+
     def test_force_overwrite_reruns_and_is_not_sticky_on_resume(self):
         self.execute(); first = self.counts.copy()
         self.execute(['--force-overwrite'], resume=True)
@@ -248,7 +279,7 @@ class PipelineTests(unittest.TestCase):
             summary = write(root / 'final/annotation' / rank / 'summary.tsv', 'bin\tstatus\nSodalis\tcompleted\n')
             return dict(bins=[dict(status='completed')], summary=str(summary), warnings=[])
         calls = []
-        with patch('metahopper_annotate.annotate_run', side_effect=annotate):
+        with patch('helpers.metahopper_annotate.annotate_run', side_effect=annotate):
             self.execute(['--annotate', 'bakta'])
             self.execute(['--force-overwrite'], resume=True)
         self.assertEqual(calls, [False, True])

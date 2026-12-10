@@ -7,7 +7,7 @@ from unittest.mock import patch
 import zipfile
 
 from graph_browser_fixture import fixture
-from metahopper_package import create_package
+from helpers.metahopper_package import create_package
 
 
 class PortablePackageTests(unittest.TestCase):

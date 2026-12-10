@@ -13,7 +13,7 @@ from unittest.mock import patch
 import pysam
 
 import MetaHopper as pipeline
-import run_metahopper_batch as batch
+from depracated import run_metahopper_batch as batch
 from metahopper_host import INDEX_PARTS, filter_host, host_index, host_outputs, route_host
 from metahopper_reads import ReadSet, fastq
 from metahopper_state import Checkpoints

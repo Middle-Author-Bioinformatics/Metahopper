@@ -1,4 +1,9 @@
 """Read saved, input-verified PathwayGenie component evidence for comparative views."""
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 NOTE = ('Columns are configured PathwayGenie HMM components, not Bakta gene-name matches. '
         'Accepted HMM evidence does not establish specific enzyme activity or biological gene absence. '
         'Candidate hits are kept separate. Only components fully assayed across recovered, current sample bins appear; '

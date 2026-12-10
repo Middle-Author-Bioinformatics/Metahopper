@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import metahopper_cli as cli
+from helpers import metahopper_batch as cli
+from helpers import metahopper_provenance as provenance
 
 
 class LocalCLITests(unittest.TestCase):
@@ -75,18 +76,40 @@ class LocalCLITests(unittest.TestCase):
         outcome = self.root / 'One/reassembly/genus/Sodalis'; outcome.mkdir(parents=True)
         (outcome / 'result.json').write_text(json.dumps(dict(outcome='rejected_sequence_loss', reason='retained 68%')))
         export = self.root / 'sources.tsv'
-        self.assertEqual(cli.provenance(['-i', str(self.root / 'One'), '-o', str(export)]), 0)
+        self.assertEqual(provenance.provenance(['-i', str(self.root / 'One'), '-o', str(export)]), 0)
         with export.open() as handle: rows = list(csv.DictReader(handle, delimiter='\t'))
         self.assertEqual([r['source_type'] for r in rows], ['original', 'reassembled'])
         self.assertEqual(rows[0]['reassembly_outcome'], 'rejected_sequence_loss')
         self.assertEqual(sum(int(r['total_length_bp']) for r in rows), 10)
         path.write_text(path.read_text().replace('Wolbachia', 'Sodalis'))
-        with self.assertRaisesRegex(ValueError, 'Both original and reassembled'): cli.provenance(['-i', str(self.root / 'One')])
+        with self.assertRaisesRegex(ValueError, 'Both original and reassembled'): provenance.provenance(['-i', str(self.root / 'One')])
 
-    def test_dispatch_preserves_arguments_and_failure_codes(self):
-        with patch.object(cli.subprocess, 'call', return_value=7) as launch:
-            self.assertEqual(cli.main(['report', '-i', 'Run with spaces', '--skip-portable']), 7)
-            self.assertEqual(launch.call_args.args[0][-3:], ['-i', 'Run with spaces', '--skip-portable'])
 
+
+class SummaryTests(unittest.TestCase):
+    def test_saved_metrics_missing_analysis_and_portable_exports(self):
+        from helpers import metahopper_summary as summary
+        from graph_browser_fixture import fixture
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);run=root/'Sample';run.mkdir();fixture(run)
+            (run/'run.json').write_text(json.dumps({'status':'completed','version':'1.226'}))
+            bin_dir=run/'final/bins/phylum'
+            (bin_dir/'summary.tsv').write_text('bin\tcompleteness_percent\tcontamination_percent\nTest\t95\t2\n')
+            interrupted=root/'Interrupted';interrupted.mkdir();(interrupted/'run.json').write_text('{"status":"failed"}')
+            data=summary.collect([run,interrupted],'phylum')
+            self.assertEqual(data['bins'][0]['completeness_percent'],95)
+            self.assertEqual(data['samples'][0]['bins_with_quality'],1)
+            self.assertEqual(data['samples'][1]['run_status'],'failed')
+            self.assertIn('No saved final bins',data['samples'][1]['note'])
+            self.assertEqual(data['samples'][0]['pathway_status'],'unavailable')
+            data['bins'][0]['bin']='<script>unsafe</script>'
+            summary.write_outputs(data,root/'Summary')
+            import zipfile
+            with zipfile.ZipFile(root/'Summary/metahopper_summary.zip') as archive:
+                self.assertEqual(len(archive.namelist()),5)
+                html=archive.read('metahopper_summary.html').decode()
+                self.assertIn('&lt;script&gt;unsafe',html);self.assertNotIn('<script>unsafe',html)
+                self.assertIn('95',archive.read('bin_summary.tsv').decode())
+            with self.assertRaisesRegex(ValueError,'unique'):summary.collect([run,run])
 
 if __name__ == '__main__': unittest.main()

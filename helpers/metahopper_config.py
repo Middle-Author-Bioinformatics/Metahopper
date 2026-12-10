@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Create a MetaHopper site configuration using the installation guide's paths."""
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import json
 import os

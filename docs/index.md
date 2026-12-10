@@ -11,7 +11,7 @@ This guide covers MetaHopper **1.226**. See the [version history](releases.md).
 | --- | --- |
 | Install on a Linux server | [Installation](installation.md) and [configuration](configuration.md) |
 | Analyze reads or an existing assembly | [Running an analysis](usage.md) |
-| Teach/run local CLI tools on individuals or collections | [Command-line workshop](cli-workshop.md) |
+| Work with saved runs and collections | [Helpers and collections](helpers.md) |
 | Generate alternative candidate MAG bins | [Secondary binning](secondary-binning.md) |
 | Understand output files and biological limits | [Results](results.md) |
 | Curate contigs and export graph nodes | [Viewer](viewer.md) and [assembly graphs](graphs.md) |

@@ -10,7 +10,7 @@ not an additional installation checklist.
 To create that file after preparing the databases, run:
 
 ```bash
-python "$MH_INSTALL_DIR/metahopper_config.py"
+python "$MH_INSTALL_DIR/helpers/metahopper_config.py"
 ```
 
 The helper creates missing parent folders, checks the database paths, and
@@ -73,7 +73,7 @@ conda run -n bakta_env bakta_db list
 Download a compatible Bakta database with `bakta_db download` following its
 version-specific options. Do not substitute the newest database blindly for an
 older Bakta executable. Record the software/database versions and retain the
-original database metadata. If metadata are missing, use `repair_bakta_db.py`
+original database metadata. If metadata are missing, use `helpers/repair_bakta_db.py`
 only after checking its help and the actual schema; it cannot upgrade a database.
 
 ## Tool environments

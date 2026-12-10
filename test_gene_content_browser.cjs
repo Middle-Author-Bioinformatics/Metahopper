@@ -80,7 +80,7 @@ try {
   );
   cp.execFileSync(
     "python3",
-    ["metahopper_gene_content.py", "--symcap-table", source, "-o", out],
+    ["helpers/metahopper_gene_content.py", "--symcap-table", source, "-o", out],
     { cwd: __dirname },
   );
   const html = fs.readFileSync(path.join(out, "gene_content.html"), "utf8");

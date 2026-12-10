@@ -145,7 +145,7 @@ def load_pipeline(args):
 
 
 def load_postprocess(args):
-    path = args.pipeline_dir / 'metahopper_postprocess.py'
+    path = args.pipeline_dir / 'helpers/metahopper_postprocess.py'
     if not path.is_file():
         raise ValueError('Install metahopper_postprocess.py from the existing-final-bins update.')
     sys.path.insert(0, str(args.pipeline_dir))
@@ -181,7 +181,7 @@ def select_reusable_final(args, samples):
 
 
 def postprocess_command(args, sample):
-    return [sys.executable, str(args.pipeline_dir / 'metahopper_postprocess.py'),
+    return [sys.executable, str(args.pipeline_dir / 'helpers/metahopper_postprocess.py'),
             '-i', str(sample.output), '-c', str(args.config), '-t', str(args.threads),
             '--memory', str(args.memory), '--pathway-jobs', str(args.pathway_jobs),
             '--graph-max-nodes', str(args.graph_max_nodes), '--megahit-max-links', str(args.megahit_max_links)]

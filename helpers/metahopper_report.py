@@ -20,8 +20,8 @@ Files read (all optional)
     final/assembly/contig_provenance.tsv
 
 The BinaRena tab is an interactive canvas scatter. Choose any two numeric columns as
-axes (GC, coverage, and every k-mer PCA/t-SNE/UMAP axis) and colour by any categorical
-column, then lasso contigs and assign the selection to a named sub-bin.
+axes (GC, coverage, and every k-mer PCA/t-SNE/UMAP axis) and colour by bin, taxonomy
+or source. Size markers by length, GC, coverage or coding density; then lasso contigs and assign the selection to a named sub-bin.
 
     Axis scaling   Each axis has an independent scale: cube root, square root, linear,
                    square, cube, or log10. Powers are applied as sign(v)*|v|^p so that
@@ -56,6 +56,11 @@ the report works offline and on an air-gapped cluster.
 
 from __future__ import annotations
 
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
+
 import argparse
 import csv
 import gzip
@@ -66,7 +71,7 @@ import re
 import sys
 import hashlib
 from urllib.parse import quote
-from metahopper_graph import build_catalog, VIEWER_HTML, VIEWER_JS
+from helpers.metahopper_graph import build_catalog, VIEWER_HTML, VIEWER_JS
 from metahopper_annotation_view import bin_button, collect_features, render_browser
 from metahopper_report_figures import DOWNLOAD_LAYOUT_CSS, render_bin_figures, json_script, assembly_context
 from metahopper_report_controls import CONTROL_CSS, CONTROL_JS
@@ -789,7 +794,10 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
 
   opts(el('x'), S.numericNames, S.defaultX);
   opts(el('y'), S.numericNames, S.defaultY);
-  opts(el('c'), S.categoricalNames.concat(['Manual sub-bin']), S.defaultColor);
+  opts(el('c'), S.categoricalNames.filter(function(name){ return name === 'bin' || name.indexOf('taxon_') === 0 || name === 'source_type' || name === 'source_bin'; }).concat(['Manual sub-bin']), S.defaultColor);
+  opts(el('size-by'), ['uniform'].concat(['length','GC','coverage','coding_density'].filter(function(name){ return S.numericNames.indexOf(name) >= 0; })), 'length');
+  scaleOpts(el('size-scale')); el('size-scale').value = 'sqrt';
+  Array.from(el('size-scale').options).forEach(function(option){if(option.value === 'log')option.textContent = 'log(1+value)';});
   var binLevels = S.categorical.bin ? S.categorical.bin.levels : [];
   opts(el('bf'), ['*'].concat(binLevels), '*');
   el('bf').options[0].textContent = 'all bins';
@@ -910,15 +918,16 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
     ctx.fillText(ylab, 0, 0); ctx.restore();
     // points
     ctx.save();ctx.beginPath();ctx.rect(M.l,M.t,pw,ph);ctx.clip();
-    var cat = catOf(el('c').value), lens = num('length');
+    var cat = catOf(el('c').value), lens = num(el('size-by').value), sizeScale = scaleOf('size-scale');
     var maxL = 1;
     for (var k = 0; k < view.length; k++){
       var L = lens.length ? lens[view[k]] : 1; if (L > maxL) maxL = L;
     }
     for (var k = 0; k < view.length; k++){
       var i = view[k], id = S.ids[i];
-      var L = lens.length && lens[i] !== null ? lens[i] : 1;
-      var r = 2.2 + 5.5 * Math.sqrt(L / maxL);
+      var L = lens.length && Number.isFinite(lens[i]) ? Math.max(0, lens[i]) : 0;
+      var fraction = sizeScale[0] === 'log' ? Math.log1p(L) / Math.log1p(maxL) : Math.pow(Math.min(1,L / maxL), sizeScale[2]);
+      var r = el('size-by').value === 'uniform' ? 4.5 : 2.2 + 5.5 * fraction;
       var col = cat ? colourFor(cat.levels[cat.codes[i]]) : '#2e75b6';
       ctx.beginPath(); ctx.arc(sx(TX[i]), sy(TY[i]), r, 0, 6.2832);
       ctx.fillStyle = col; ctx.globalAlpha = 1; ctx.fill();
@@ -1315,6 +1324,7 @@ Array.prototype.forEach.call(document.querySelectorAll('table.sortable'), functi
 
   ['x','y','bf','ml','xs','ys'].forEach(function(id){ el(id).onchange = rebuild; });
   el('c').onchange=draw;
+  el('size-by').onchange=draw; el('size-scale').onchange=draw;
   var qt = null;
   el('q').addEventListener('input', function(){
     clearTimeout(qt); qt = setTimeout(rebuild, 160);   // debounce so typing stays smooth
@@ -1544,6 +1554,10 @@ def render_binarena(scatter):
     <div style="grid-column:span 2"><label for="q">Search</label>
       <input id="q" type="search" placeholder="contig name or taxon; comma-separated = OR; -term excludes"></div>
   </div>
+  <div class="grid" style="margin-bottom:13px">
+    <div><label for="size-by">Size by</label><select id="size-by"></select></div>
+    <div><label for="size-scale">Size scale</label><select id="size-scale"></select></div>
+  </div>
   <div class="plotwrap">
     <div>
       <div class="row" style="margin-bottom:8px">
@@ -1750,7 +1764,7 @@ def render_inspection(layout):
             svgpath=layout.root/'inspection'/'phylogeny'/re.sub(r'[^A-Za-z0-9_.-]','_',tree['group'])/'genomes.tsv'
             labels={r['id']:r['kind']+': '+r['label'] for r in read_tsv(svgpath)}
             try:
-                import metahopper_inspect
+                from helpers import metahopper_inspect
                 out.append(metahopper_inspect.newick_svg(tree['newick'],labels))
             except (ImportError,ValueError,KeyError,IndexError):
                 out.append('<pre>'+esc(tree.get('newick',''))+'</pre>')
@@ -1967,7 +1981,7 @@ def main():
     size_kb = out_path.stat().st_size / 1024
     print(f"Wrote {out_path} ({size_kb:,.0f} kB)", file=sys.stderr)
     if not args.skip_portable:
-        from metahopper_package import create_package
+        from helpers.metahopper_package import create_package
         try:
             create_package(layout.root, out_path, graph_max_nodes=args.graph_max_nodes,
                            log=lambda message: print(message, file=sys.stderr))

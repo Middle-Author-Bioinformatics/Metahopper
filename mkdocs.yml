@@ -26,7 +26,7 @@ nav:
       - Installation: installation.md
       - Configuration and databases: configuration.md
       - Running an analysis: usage.md
-      - Command-line workshop: cli-workshop.md
+      - Helpers and collections: helpers.md
       - Read processing and assembly:
           - Read QC: read-qc.md
           - Host subtraction: host-filtering.md

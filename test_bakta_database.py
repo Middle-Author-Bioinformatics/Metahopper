@@ -7,8 +7,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-import metahopper_annotate as annotation
-from repair_bakta_db import diagnose
+from helpers import metahopper_annotate as annotation
+from helpers.repair_bakta_db import diagnose
 
 
 class BaktaDatabaseTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class BaktaDatabaseTests(unittest.TestCase):
         (package/'__init__.py').write_text("__version__='1.10.3'\n__db_schema_version__=5\n")
         (package/'db.py').write_text("import json\nFILE_NAMES=['bakta.db']\ndef check(path):\n assert json.loads((path/'version.json').read_text())['type']=='full'\n")
         original=(self.root/'version.json').read_bytes();(self.root/'version.json').chmod(0o644)
-        result=subprocess.run([sys.executable,str(Path(__file__).with_name('repair_bakta_db.py')),'--db',str(self.root),'--repair-missing-type'],
+        result=subprocess.run([sys.executable,str(Path(__file__).parent.joinpath('helpers/repair_bakta_db.py')),'--db',str(self.root),'--repair-missing-type'],
                               env={**os.environ,'PYTHONPATH':str(package.parent)},capture_output=True,text=True)
         self.assertEqual(result.returncode,0,result.stderr)
         self.assertEqual(json.loads((self.root/'version.json').read_text())['type'],'full')

@@ -5,6 +5,11 @@ SymCap classifications are preserved as source calls. Annotation-only comparison
 use exact gene symbols and distinguish not detected from confirmed absence.
 """
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import colorsys
 import csv
@@ -100,7 +105,7 @@ def named_genus(name):
 
 
 def run_metadata(runs, rank, stage):
-    from metahopper_report import RunLayout, collect_bins
+    from helpers.metahopper_report import RunLayout, collect_bins
     if len({p.name for p in runs}) != len(runs):
         raise ValueError('Run folder names must be unique within a comparison')
     records = []
@@ -117,8 +122,8 @@ def run_metadata(runs, rank, stage):
 
 def observations(records, rank, bins):
     from metahopper_annotation_view import collect_features
-    from metahopper_graph import fasta
-    from metahopper_report import collect_annotation_rows
+    from helpers.metahopper_graph import fasta
+    from helpers.metahopper_report import collect_annotation_rows
     observed = []
     for run, layout, metrics in records:
         summaries = [r for r in collect_annotation_rows(layout) if r.get('rank') == rank and r.get('bin') in bins]
@@ -256,7 +261,7 @@ def build_cohort(runs, bins=(), minimum=20, stage='final', panel=(), _inputs=Non
     if not selected:
         raise ValueError(f'No named genus has saved CheckM completeness >{minimum:g}%. Run CheckM, or use --bins to select a comparison explicitly.')
     observed = _inputs['observed'] if _inputs else observations(records, 'genus', selected)
-    from metahopper_gene_content_hmm import load_results, comparison as hmm_comparison
+    from helpers.metahopper_gene_content_hmm import load_results, comparison as hmm_comparison
     hmm_results = _inputs['hmm_results'] if _inputs else load_results(records)
     comparisons = []
     for name in selected:
@@ -355,8 +360,8 @@ def long_tsv(data, basis='annotation'):
 
 def report_html(data, svg, title):
     """Self-contained responsive view; the source JSON also supports later embedding."""
-    css = Path(__file__).with_name('metahopper_gene_content.css').read_text()
-    js = Path(__file__).with_name('metahopper_gene_content.js').read_text()
+    css = (_Path(__file__).resolve().parents[1] / 'metahopper_gene_content.css').read_text()
+    js = (_Path(__file__).resolve().parents[1] / 'metahopper_gene_content.js').read_text()
     matrices = [matrix for item in data['comparisons'] for matrix in (item['data'], item.get('hmm', item['data']))] if 'comparisons' in data else [data]
     categories = {g['category'] for matrix in matrices for g in matrix['genes'] if g['category'] != 'Unassigned'}
     payload = json.dumps(dict(data, category_colors={c: color(c) for c in sorted(categories)}),
@@ -416,7 +421,7 @@ def export_plot(data, path, title='Gene-content comparison'):
 def write_outputs(data, output, title='Gene-content comparison', pdf=False, png=False):
     output = Path(output)
     if data.get('validation'):
-        from metahopper_gene_content_validation import write_validation
+        from helpers.metahopper_gene_content_validation import write_validation
         write_validation(data['validation'], output)
     if 'comparisons' in data:
         if not data['comparisons']: raise ValueError('Comparison has no eligible genera')
@@ -474,7 +479,7 @@ def main():
             runs = args.run or sorted(p for p in args.source.iterdir() if p.is_dir() and (
                 (p / 'run.json').is_file() or (p / ('final/bins' if args.bin_set == 'final' else 'bins')).is_dir()))
             runs = [p.resolve() for p in runs]
-            from metahopper_gene_content_validation import inspect_runs, write_validation, summary
+            from helpers.metahopper_gene_content_validation import inspect_runs, write_validation, summary
             inputs = inspect_runs(runs, args.rank, args.bin_set, args.bins.split(',') if args.bins else (), require_quality=not args.bins)
             audit = inputs['validation']
             write_validation(audit, args.output)

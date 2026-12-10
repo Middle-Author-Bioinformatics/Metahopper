@@ -5,8 +5,8 @@ from pathlib import Path
 import tempfile
 import unittest
 
-import metahopper_gene_content as gc
-import metahopper_gene_content_hmm as hmm
+from helpers import metahopper_gene_content as gc
+from helpers import metahopper_gene_content_hmm as hmm
 from metahopper_pathway_view import read_results
 from pathway_test_fixture import fixture
 
@@ -52,7 +52,7 @@ class HMMGeneContentTests(unittest.TestCase):
         self.assertIn('Fusion-only', fusion['excluded_components'][0]['reasons'][0]['reason'])
 
     def test_missing_or_invalid_results_do_not_replace_annotation_evidence(self):
-        records=[(self.root,__import__('metahopper_report').RunLayout(self.root,'final'),{})]
+        records=[(self.root,__import__('helpers.metahopper_report', fromlist=['RunLayout']).RunLayout(self.root,'final'),{})]
         (self.directory/'run_manifest.json').write_text('{}')
         loaded=hmm.load_results(records)
         self.assertIsNone(loaded['Sample']['data'])

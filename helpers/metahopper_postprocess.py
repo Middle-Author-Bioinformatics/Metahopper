@@ -1,6 +1,11 @@
 #!/usr/bin/env python3
 """Assess and annotate saved final bins without rebuilding them or remapping reads."""
 from __future__ import annotations
+
+# Allow direct execution from any working directory.
+from pathlib import Path as _Path
+import sys as _sys
+_sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))
 import argparse
 import json
 import os
@@ -11,11 +16,11 @@ import sys
 import tempfile
 
 import MetaHopper as pipeline
-import metahopper_annotate as annotation
-import metahopper_pathways as pathways
+from helpers import metahopper_annotate as annotation
+from helpers import metahopper_pathways as pathways
 from metahopper_state import Checkpoints, fingerprint, output_lock
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 
 
 def load_config(path):
@@ -99,12 +104,12 @@ def sequence_snapshot(root):
 
 
 def prepare_report(root, max_nodes, max_links):
-    graph_command = [sys.executable, str(HERE / 'metahopper_graph.py'), '-i', str(root),
+    graph_command = [sys.executable, str(HERE / 'helpers/metahopper_graph.py'), '-i', str(root),
                      '--bin-set', 'final', '--max-nodes', str(max_nodes)]
     if (root / 'megahit/final.contigs.fa').is_file() and not (root / 'megahit/assembly.gfa').is_file():
         graph_command += ['--export-megahit-graph', '--megahit-max-links', str(max_links)]
     subprocess.run(graph_command, check=True)
-    subprocess.run([sys.executable, str(HERE / 'metahopper_report.py'), '-i', str(root),
+    subprocess.run([sys.executable, str(HERE / 'helpers/metahopper_report.py'), '-i', str(root),
                     '--bin-set', 'final', '--graph-max-nodes', str(max_nodes), '--pathways-rank', 'genus'], check=True)
 
 
