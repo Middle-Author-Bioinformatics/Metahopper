@@ -1,8 +1,10 @@
 # Unreleased
 
+- Consolidate standalone commands in helper_script/, required runtime modules/assets in helper_script/_internal/, and regression fixtures/tests in tests/. Update pipeline/wrapper calls, imports, CI and docs. Remove retired pipeline snapshots, the unused AI example configuration and the one-off report styling patch; preserve main MetaHopper.py invocation and saved outputs.
+
 - Complete binning installation instructions with CPU PyTorch, compatible CheckM/setuptools pins, reuse of the existing CheckM database inside COMEbin, configuration updates, dependency checks and explicit method selection.
 
-- Keep MetaHopper.py as the pipeline entry point; remove the dispatcher and AI scripts/options. Move standalone tools into helpers/.
+- Keep MetaHopper.py as the pipeline entry point; remove the dispatcher and AI scripts/options. Move standalone tools into helper_script/.
 - Add deterministic multi-run summaries and standalone manifest batches, alongside comparative gene-content matrices. Simplify the Read the Docs guides.
 - Integrate optional MetaBAT2, COMEbin and TaxVAMB candidate bin versions into the main pipeline with verified reuse and portable FASTA/TSV outputs.
 - Simplify BinaRena colour choices and add marker sizing by length, GC, coverage or coding density with selectable transforms.

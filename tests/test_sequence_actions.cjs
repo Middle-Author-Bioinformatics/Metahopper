@@ -1,0 +1,22 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const code=fs.readFileSync(__dirname+'/../helper_script/_internal/metahopper_sequence_actions.js','utf8');
+const elements=new Map();
+for(const field of ['aa','nt'])for(const action of ['copy','blast','status'])elements.set('detail-'+field+'-'+action,{textContent:'',disabled:false});
+let copied='',submitted=false,opened=0,form,inputs=[];
+const popup={opener:{},document:{body:{appendChild(){}},createElement(tag){const node={appendChild(n){inputs.push(n);},submit(){submitted=true;}};if(tag==='form')form=node;return node;}}};
+const document={getElementById:id=>elements.get(id),body:{appendChild(){}},createElement(){return {setAttribute(){},style:{},select(){},remove(){}};},execCommand:()=>true};
+const window={isSecureContext:true,open(url,target){assert.equal(url,'about:blank');assert.equal(target,'_blank');opened++;return popup;}};window.parent=window;
+vm.runInNewContext(code,{window,document,navigator:{clipboard:{async writeText(s){copied=s;}}}});
+(async()=>{
+ window.MHSequenceActions.bind('detail','MK*','ATGAAATAA');
+ await elements.get('detail-aa-copy').onclick();assert.equal(copied,'MK*');
+ await elements.get('detail-aa-blast').onclick();assert(submitted);assert.equal(popup.opener,null);assert.equal(form.action,'https://blast.ncbi.nlm.nih.gov/Blast.cgi');
+ assert.equal(inputs.find(n=>n.name==='QUERY').value,'MK');assert.equal(inputs.find(n=>n.name==='PROGRAM').value,'blastp');assert(!inputs.some(n=>n.name==='CMD'));
+ submitted=false;inputs=[];await elements.get('detail-nt-blast').onclick();assert(submitted);assert.equal(inputs.find(n=>n.name==='QUERY').value,'ATGAAATAA');
+ window.MHSequenceActions.bind('detail','','');assert(elements.get('detail-aa-blast').disabled);assert(elements.get('detail-nt-copy').disabled);
+ assert.equal(opened,2);assert.throws(()=>window.MHSequenceActions.clean('ATG<script>','blastn'));assert.throws(()=>window.MHSequenceActions.clean('M'.repeat(200001),'blastp'));
+ let request;window.metahopperOpenBlast=async(program,sequence)=>{request={program,sequence};};window.parent={};
+ window.MHSequenceActions.bind('detail','MKK','ATG');await elements.get('detail-aa-blast').onclick();assert.deepEqual(request,{program:'blastp',sequence:'MKK'});assert.equal(opened,2);
+ window.metahopperOpenBlast=async()=>{throw Error('Popup blocked');};await elements.get('detail-aa-blast').onclick();assert.equal(elements.get('detail-aa-status').textContent,'Popup blocked');
+ console.log('Sequence copy/BLAST: matching alphabets, editable POST form, opener isolation, missing/long queries and hosted bridge passed');
+})().catch(error=>{console.error(error);process.exitCode=1;});

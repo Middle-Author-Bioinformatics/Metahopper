@@ -265,7 +265,7 @@ The database directory is `$MH_DB_ROOT/bakta/db`.
 Create your configuration with one command:
 
 ```bash
-python "$MH_INSTALL_DIR/helpers/metahopper_config.py"
+python "$MH_INSTALL_DIR/helper_script/metahopper_config.py"
 ```
 
 The script creates `~/.config/metahopper/config.json` and any missing parent
@@ -278,7 +278,7 @@ If no database paths were exported, the script uses `~/databases/metahopper`.
 To choose another database root, use:
 
 ```bash
-python "$MH_INSTALL_DIR/helpers/metahopper_config.py" --db-root /data/databases/metahopper
+python "$MH_INSTALL_DIR/helper_script/metahopper_config.py" --db-root /data/databases/metahopper
 ```
 
 Individual database paths set earlier with `MH_NR`, `MH_TAXDUMP`,
@@ -295,7 +295,7 @@ conda activate metahopper-lean
 cd "$MH_INSTALL_DIR"
 
 python MetaHopper.py --version
-python helpers/metahopper_pathways.py check
+python helper_script/metahopper_pathways.py check
 
 diamond dbinfo --db "$MH_NR"
 
@@ -315,7 +315,7 @@ These are basic software checks. Follow with a representative sample run.
 To collect the checks and additional diagnostics in a file, replace `First Last` with your name:
 
 ```bash
-python3 "$MH_INSTALL_DIR/helpers/metahopper_diagnostics.py" --name "First Last"
+python3 "$MH_INSTALL_DIR/helper_script/metahopper_diagnostics.py" --name "First Last"
 ```
 
 The log is saved in your current folder as `First_Last_metahopper.log`.

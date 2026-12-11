@@ -26,7 +26,7 @@ conda environment, merge this entry into `tools`:
 ## Annotate an existing run
 
 ```bash
-python /path/to/MetaHopper/helpers/metahopper_annotate.py \
+python /path/to/MetaHopper/helper_script/metahopper_annotate.py \
   -i /data/project/Sample01 -c /path/to/config.json \
   --rank genus --bin-set final -t 24
 ```

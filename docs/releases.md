@@ -1,5 +1,14 @@
 # Version history
 
+## Unreleased — helper scripts in one directory
+
+Keep the main `python MetaHopper.py` command. Standalone commands now live in
+`helper_script/`; update older `helpers/` or root-level command paths. Internal
+modules and report assets are grouped under `helper_script/_internal/`, and
+regressions under `tests/`. Wrappers, imports and documented commands use the new
+paths. Removed retired pipeline snapshots and unused one-off files; no analysis
+flags or saved result layouts have changed. See [helpers](helpers.md).
+
 ## Unreleased — simpler portable export
 
 Portable ZIP generation has no configured size ceiling or size option. It
@@ -16,7 +25,7 @@ runs by default. See [host filtering](host-filtering.md).
 Documents why full pipeline CheckM results can span all requested ranks while
 saved-final postprocessing assesses genus only and preserves existing other-rank
 scores. Analysis defaults are unchanged; the main CLI still takes one library,
-and the project-specific paired-folder wrapper forwards host options.
+and the manifest batch helper forwards host options.
 
 ## 1.225 — read retention and portable results
 

@@ -14,16 +14,16 @@ jobs:
         with:
           python-version: '3.10'
       - run: python -m pip install numpy scikit-learn pysam
-      - run: python -m unittest discover -p 'test_*.py' -v
+      - run: python -m unittest discover -s tests -t . -p 'test_*.py' -v
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
       - run: |
-          node test_graph_interactions.cjs
-          node test_graph_components.cjs
-          node test_annotation_browser.cjs
-          node test_pathway_browser.cjs
-          node test_report_controls.cjs
-          node test_sequence_actions.cjs
-          node test_portable_browser.cjs
-          node test_gene_content_browser.cjs
+          node tests/test_graph_interactions.cjs
+          node tests/test_graph_components.cjs
+          node tests/test_annotation_browser.cjs
+          node tests/test_pathway_browser.cjs
+          node tests/test_report_controls.cjs
+          node tests/test_sequence_actions.cjs
+          node tests/test_portable_browser.cjs
+          node tests/test_gene_content_browser.cjs

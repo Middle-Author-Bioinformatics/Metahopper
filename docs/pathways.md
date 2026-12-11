@@ -11,18 +11,18 @@ Add `--pathways pathwaygenie --pathway-rank genus --pathway-jobs 3` to the main
 pipeline, or run on saved final bins:
 
 ```bash
-python helpers/metahopper_pathways.py check
-python helpers/metahopper_pathways.py run \
+python helper_script/metahopper_pathways.py check
+python helper_script/metahopper_pathways.py run \
   -i /data/project/Sample01 -c /data/config/metahopper.json \
   --rank genus --bin-set final -t 24 -j 3
-python helpers/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
+python helper_script/metahopper_report.py -i /data/project/Sample01 --pathways-rank genus
 ```
 
 With 24 worker threads and three concurrent bins, each HMMER job receives eight
 worker CPUs. Prodigal is single-threaded; minor coordinator overhead is extra.
 The wrapper writes `final/pathways/genus/`. Repeating the command reuses compatible
 ORF and search outputs. To import an existing extracted output directory, see
-`python helpers/metahopper_pathways.py import --help` and specify `--results-dir`.
+`python helper_script/metahopper_pathways.py import --help` and specify `--results-dir`.
 
 ## Read the results
 

@@ -16,7 +16,7 @@ reassemblies can legitimately yield zero mapped graphs.
 For an existing run, supply the original matching GFA1:
 
 ```bash
-python helpers/metahopper_report.py -i /data/project/Sample01 --graph /data/source/assembly.gfa
+python helper_script/metahopper_report.py -i /data/project/Sample01 --graph /data/source/assembly.gfa
 ```
 
 New runs accept `--assembly assembly.fasta --assembly-graph assembly.gfa`.

@@ -11,7 +11,7 @@ update the complete checkout and regenerate the report from saved results:
 
 ```bash
 conda activate metahopper-lean
-python "$HOME/bin/MetaHopper/helpers/metahopper_report.py" -i /path/to/RUN
+python "$HOME/bin/MetaHopper/helper_script/metahopper_report.py" -i /path/to/RUN
 ```
 
 This refreshes HTML/graph presentation and packages saved results. It does not
@@ -20,7 +20,7 @@ rerun QC, assembly, DIAMOND, annotation or pathway searches.
 To package an already current HTML without rebuilding it:
 
 ```bash
-python "$HOME/bin/MetaHopper/helpers/metahopper_package.py" -i /path/to/RUN
+python "$HOME/bin/MetaHopper/helper_script/metahopper_package.py" -i /path/to/RUN
 ```
 
 Use `--skip-portable` with the pipeline/report generator to produce HTML alone.
