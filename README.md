@@ -57,8 +57,9 @@ preserve existing working databases when updating the code.
 ## Run
 
 Run the main pipeline with `python MetaHopper.py`, as before. Standalone tools
-live in `helpers/`: add analyses to saved runs, summarize a collection, generate
-gene-content matrices, or refresh portable reports. See [helpers and collections](docs/helpers.md).
+live in `helper_script/`: add analyses to saved runs, summarize a collection, generate
+gene-content matrices, or refresh portable reports. Required support code and
+report assets are in `helper_script/_internal/`; tests are in `tests/`. See [helpers and collections](docs/helpers.md).
 
 A full paired-read analysis after completing installation:
 
@@ -90,7 +91,7 @@ Recipients extract the ZIP and open the HTML offline. See [portable sharing](doc
 
 ```bash
 python MetaHopper.py --resume /data/project/Sample01
-python helpers/metahopper_report.py -i /data/project/Sample01
+python helper_script/metahopper_report.py -i /data/project/Sample01
 ```
 
 Resume reuses verified compatible stages; the report command only rebuilds

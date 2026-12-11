@@ -27,10 +27,10 @@ for key in ('OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'O
     os.environ.setdefault(key, '1')
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
-import taxbin as tb  # noqa: E402
-from metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
-from metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
+from helper_script._internal.core import Taxonomy, fasta, tsv, phyloflash_abundance, Pools, stream_mapping, downsample_pool, opn  # noqa: E402
+from helper_script._internal import taxbin as tb  # noqa: E402
+from helper_script._internal.metahopper_state import Checkpoints, fingerprint, sequence_digest, atomic_json, write_if_changed, output_lock  # noqa: E402
+from helper_script._internal.metahopper_reads import ReadSet, read_set, qc_paths, finish_qc, load_qc  # noqa: E402
 
 VERSION = '1.226'
 PROKARYOTIC_TIARA = {'bacteria', 'archaea', 'prokarya'}
@@ -161,7 +161,7 @@ def audit_reuse(args, config, out):
     specs = [('qc', [args.read1, args.read2], qc_outputs, [])]
     host = getattr(args, 'host', None)
     if host:
-        from metahopper_host import host_outputs, load_host_reads
+        from helper_script._internal.metahopper_host import host_outputs, load_host_reads
         try: host_reads = list(load_host_reads(out))
         except (OSError, ValueError, KeyError, TypeError): host_reads = host_outputs(out)[:-1]
         specs.append(('host_filter', [*reads, host], host_outputs(out), ['qc']))
@@ -450,26 +450,26 @@ def validate(args, config):
         if not isinstance(command, list) or not command or not all(isinstance(x, str) for x in command):
             raise ValueError(f'tools.{name} must be an executable/prefix array')
         if not shutil.which(command[0]): raise ValueError(f'Missing executable for {name}: {command[0]}')
-    if args.inspect != 'off' and not (HERE / 'helpers/metahopper_inspect.py').is_file():
-        raise ValueError('helpers/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
-    if not (HERE / 'helpers/metahopper_report.py').is_file() and not args.skip_report:
-        raise ValueError('helpers/metahopper_report.py is missing from this checkout (or use --skip-report)')
+    if args.inspect != 'off' and not (HERE / 'helper_script/metahopper_inspect.py').is_file():
+        raise ValueError('helper_script/metahopper_inspect.py is missing from this checkout (or use --inspect off)')
+    if not (HERE / 'helper_script/metahopper_report.py').is_file() and not args.skip_report:
+        raise ValueError('helper_script/metahopper_report.py is missing from this checkout (or use --skip-report)')
     if args.threads < 1 or args.memory < 4: raise ValueError('Use at least 1 thread and 4 GB memory.')
     if getattr(args, 'qc_min_length', 50) < 30: raise ValueError('--qc-min-length must be at least 30 bp')
     if getattr(args, 'annotate', None) == 'bakta':
-        from helpers.metahopper_annotate import validate_config
+        from helper_script.metahopper_annotate import validate_config
         validate_config(config)
         if args.annotation_rank not in args.ranks:
             raise ValueError('--annotation-rank must be one of --ranks')
         if args.annotation_timeout_h < 0:
             raise ValueError('--annotation-timeout-h must be nonnegative')
     if getattr(args, 'pathways', None) == 'pathwaygenie':
-        from helpers.metahopper_pathways import preflight_runtime
+        from helper_script.metahopper_pathways import preflight_runtime
         preflight_runtime(config, args.threads, args.pathway_jobs)
         if args.pathway_rank not in args.ranks:
             raise ValueError('--pathway-rank must be one of --ranks')
     if getattr(args, 'binning', []):
-        from helpers.metahopper_binning import check_method
+        from helper_script.metahopper_binning import check_method
         for method in args.binning: check_method(config.get('tools', {}), method)
     import pysam, sklearn, numpy  # noqa: F401  (fail early if missing)
 
@@ -532,7 +532,7 @@ def stage_host_filter(runner, args, out, reads, ck):
     if not host:
         ck.skip('host_filter', 'Disabled; no --host FASTA')
         return reads
-    from metahopper_host import filter_host, host_outputs, load_host_reads
+    from helper_script._internal.metahopper_host import filter_host, host_outputs, load_host_reads
     inputs = [*reads, host]
     if ck.get('host_filter', inputs=inputs, required=host_outputs(out)):
         return load_host_reads(out)
@@ -548,7 +548,7 @@ def stage_host_filter(runner, args, out, reads, ck):
 
 def stage_megahit_graph(out, ck, force=False):
     """Save the optional graph independently of the expensive assembly cache."""
-    from helpers.metahopper_graph import export_megahit_graph
+    from helper_script.metahopper_graph import export_megahit_graph
     directory = out / 'megahit'
     outputs = [directory / 'assembly.gfa', directory / 'assembly_graph.json']
     cached = ck.get('megahit_graph', inputs=[directory / 'final.contigs.fa'],
@@ -850,7 +850,7 @@ def run_pipeline(args, config, out):
                                                    contig_bins=contig_bins, pools=pool, breadth=True)
             if getattr(args, 'bounded_kmer_walk', None):
                 if not pool: raise ValueError('Bounded walk requires competitive seed read pools')
-                from metahopper_recruit import bounded_walk
+                from helper_script._internal.metahopper_recruit import bounded_walk
                 note('     Experimental bounded end-k-mer recruitment for explicitly selected bins')
                 bounded_walk(reads, pool, eligible, seqs, args.bounded_kmer_walk,
                              out / 'reassembly' / R / 'bounded_walk.json',
@@ -893,7 +893,7 @@ def run_pipeline(args, config, out):
         else:
             ck.skip('checkm', 'Disabled; use --checkm to assess final bins')
         if getattr(args, 'annotate', None) == 'bakta':
-            from helpers.metahopper_annotate import annotate_run
+            from helper_script.metahopper_annotate import annotate_run
             ck.start('annotation', 'Per-bin Bakta caches are checked individually')
             note(f'     Bakta annotation at {args.annotation_rank} rank')
             annotation = annotate_run(out, config, args.annotation_rank, 'final', args.threads,
@@ -908,7 +908,7 @@ def run_pipeline(args, config, out):
         else:
             ck.skip('annotation', 'Disabled; use --annotate bakta')
         if getattr(args, 'pathways', None) == 'pathwaygenie':
-            from helpers.metahopper_pathways import run_pathways
+            from helper_script.metahopper_pathways import run_pathways
             ck.start('pathways', 'PathwayGenie validates per-bin Prodigal/HMMER caches')
             pathways = run_pathways(out, config, args.pathway_rank, 'final', args.threads,
                                     args.pathway_jobs, force=getattr(args, 'force_overwrite', False), log=note)
@@ -942,7 +942,7 @@ def run_pipeline(args, config, out):
         stage_binning(args, config, out, ck, manifest, t0)
     if not args.skip_report and not getattr(args, 'skip_portable', False) and (out / 'metahopper_report.html').is_file():
         try:
-            from helpers.metahopper_package import create_package
+            from helper_script.metahopper_package import create_package
             create_package(out, log=note)
         except (OSError, ValueError, TypeError, KeyError) as exc:
             message = 'Portable package not created: ' + str(exc) + '; HTML and scientific outputs retained. See portable_package.json.'
@@ -1276,7 +1276,7 @@ def stage_inspect(args, out, R, reads, ck):
               legacy_path=out / 'inspection/inspection.json'): return
     note(f'11   Inspection ({args.inspect}) with metahopper_inspect.py')
     try:
-        spec = importlib.util.spec_from_file_location('metahopper_inspect', HERE / 'helpers/metahopper_inspect.py')
+        spec = importlib.util.spec_from_file_location('metahopper_inspect', HERE / 'helper_script/metahopper_inspect.py')
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
         dataset = read_set(reads)
         result = module.inspect_run(out, mode=args.inspect, references=args.references, threads=args.threads,
@@ -1299,7 +1299,7 @@ def stage_inspect(args, out, R, reads, ck):
 def write_report(out, args):
     """Always refresh report presentation, including on a fully cached run."""
     import importlib.util
-    script = HERE / 'helpers/metahopper_report.py'
+    script = HERE / 'helper_script/metahopper_report.py'
     try:
         spec = importlib.util.spec_from_file_location('metahopper_report', script)
         module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
@@ -1318,7 +1318,7 @@ def write_report(out, args):
 
 def stage_binning(args, config, out, ck, manifest, started):
     """Alternative candidate bins are an explicit stage of the normal run command."""
-    from helpers.metahopper_binning import run_pipeline_methods
+    from helper_script.metahopper_binning import run_pipeline_methods
     ck.status['status'] = 'running'
     ck.status.pop('finished_at', None)
     manifest['binning'] = dict(status='running', methods=args.binning)

@@ -1,13 +1,51 @@
 # Helpers and collections
 
 The main pipeline command stays **`python MetaHopper.py`**. Each additional tool
-has its own descriptive script in **`helpers/`**; there is no dispatcher.
+has its own descriptive script in **`helper_script/`**; there is no dispatcher.
 Run from the checkout, or use the full script path from any directory.
 
-Existing automation that calls a root-level helper must update its path to
-`helpers/<script>.py`. The main pipeline path stays the same. For an existing
-metahopper-live publisher, use `--pipeline-dir "$HOME/bin/MetaHopper/helpers"`
+Existing automation that calls a helper under `helpers/` or at the checkout root
+must update its path to `helper_script/<script>.py`. The main pipeline path stays the same. For an existing
+metahopper-live publisher, use `--pipeline-dir "$HOME/bin/MetaHopper/helper_script"`
 so its graph/report refresh finds the relocated scripts.
+
+## Downstream tools to know
+
+All commands in this table are available now. Inputs are **saved MetaHopper run
+folders**, not arbitrary exported FASTAs.
+
+| Script in `helper_script/` | Use it for | Input |
+| --- | --- | --- |
+| `metahopper_postprocess.py` | CheckM, Bakta and PathwayGenie on saved final genus bins; `--checkm-only` runs quality assessment alone | One run |
+| `metahopper_annotate.py` | Run or refresh Bakta annotations | One run |
+| `metahopper_pathways.py` | Check, run or import PathwayGenie HMM results | One run |
+| `metahopper_gene_content.py` | Compare saved gene annotations and HMM evidence, with SVG/PNG/TSV exports | Several runs |
+| `metahopper_summary.py` | Combine saved bin quality and pathway metrics into tables and a portable summary | Several runs |
+| `metahopper_report.py` | Rebuild the portable HTML and results ZIP | One run |
+
+For CheckM at every requested rank, use `MetaHopper.py --resume RUN --checkm`.
+The postprocessor's CheckM scope is genus only. Summaries and reports read existing
+results; they do not perform missing analyses.
+
+**Planned:** direct FASTA-directory helpers for CheckM, Bakta and GToTree, so that
+analyses can be rerun on exactly the final manually curated bin set. These
+interfaces are not implemented yet. The bundled `pathwaygenie/PathwayGenie.py`
+already accepts a FASTA directory; the `metahopper_pathways.py` wrapper currently
+uses saved run bins. See [PathwayGenie](pathways.md).
+
+## Repository layout
+
+- `MetaHopper.py`: the main pipeline; its invocation stays unchanged.
+- `helper_script/`: public command-line helpers, each with `--help`.
+- `helper_script/_internal/`: required shared Python code and report JS/CSS;
+  these are implementation files, not extra commands.
+- `tests/`: regression tests and their fixtures.
+- `pathwaygenie/`: the bundled analysis tool, HMM panel and its own documentation.
+
+Keep the complete checkout together. Retired pipeline snapshots, the unused AI
+example configuration and a one-off report styling patch have been removed;
+their history remains in Git. Required internal modules and the Bakta database
+repair helper are retained.
 
 ## One sample
 
@@ -42,11 +80,11 @@ rerun. Do not add `--force-overwrite` when you want reuse. See [reuse](resume.md
 To work only on saved final bins:
 
 ```bash
-python "$repo/helpers/metahopper_postprocess.py" \
+python "$repo/helper_script/metahopper_postprocess.py" \
   -i Sample01 -c "$config" -t 24
-python "$repo/helpers/metahopper_pathways.py" run \
+python "$repo/helper_script/metahopper_pathways.py" run \
   -i Sample01 -c "$config" --rank genus -t 24 -j 3
-python "$repo/helpers/metahopper_report.py" -i Sample01 --bin-set final
+python "$repo/helper_script/metahopper_report.py" -i Sample01 --bin-set final
 ```
 
 Postprocessing assesses genus bins with CheckM and runs Bakta/PathwayGenie.
@@ -60,9 +98,9 @@ inspection, bin FASTA downloads, annotations and graphs. No hosted service is re
 Put sample output folders under a project directory:
 
 ```bash
-python "$repo/helpers/metahopper_summary.py" \
+python "$repo/helper_script/metahopper_summary.py" \
   --source /data/project -o /data/project/Summary
-python "$repo/helpers/metahopper_gene_content.py" \
+python "$repo/helper_script/metahopper_gene_content.py" \
   --source /data/project -o /data/project/Gene_content
 ```
 
@@ -91,7 +129,7 @@ Sample02	reads/Sample02_R1.fq.gz	reads/Sample02_R2.fq.gz	results/Sample02
 ```
 
 ```bash
-python "$repo/helpers/metahopper_batch.py" \
+python "$repo/helper_script/metahopper_batch.py" \
   --manifest samples.tsv --task run --log-dir batch_logs --plan -- \
   -c "$config" -t 24 --memory 128 --checkm --annotate bakta --pathways pathwaygenie
 ```
@@ -103,9 +141,9 @@ Optional manifest columns are `assembly`, `assembly_graph` and `host`.
 For saved runs, only `sample` and `run` columns are required:
 
 ```bash
-python "$repo/helpers/metahopper_batch.py" \
+python "$repo/helper_script/metahopper_batch.py" \
   --manifest runs.tsv --task resume --log-dir batch_logs -- --checkm
-python "$repo/helpers/metahopper_batch.py" \
+python "$repo/helper_script/metahopper_batch.py" \
   --manifest runs.tsv --task report --log-dir report_logs
 ```
 
@@ -120,7 +158,7 @@ attempted. Seeing both prefixes across the plot is expected. It should not show
 both versions of the same source bin. Audit saved provenance with:
 
 ```bash
-python "$repo/helpers/metahopper_provenance.py" -i Sample01
+python "$repo/helper_script/metahopper_provenance.py" -i Sample01
 ```
 
 A mixed-source warning is a reason to inspect that run's source records and

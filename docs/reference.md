@@ -9,19 +9,19 @@ standard library. External analyses need their configured tools/databases.
 
 | Command | Purpose |
 | --- | --- |
-| `python helpers/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
-| `python helpers/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
-| `python helpers/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
+| `python helper_script/metahopper_batch.py --help` | Run an explicit sample manifest sequentially with logs and status |
+| `python helper_script/metahopper_summary.py --source PROJECT -o OUT` | Saved quality, annotation and HMM pathway summaries across runs |
+| `python helper_script/metahopper_provenance.py -i RUN` | Audit retained original/reassembled sources |
 | `python MetaHopper.py` | Reads → taxonomic partitions → guarded final assembly → optional analyses/report |
-| `python helpers/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
-| `python helpers/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
-| `python helpers/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
-| `python helpers/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
-| `python helpers/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
-| `python helpers/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
-| `python helpers/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
-| `python helpers/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
-| `python helpers/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
+| `python helper_script/metahopper_report.py -i RUN` | Regenerate presentation and graph data from saved outputs |
+| `python helper_script/metahopper_package.py -i RUN` | Create a portable ZIP from current HTML and saved assets |
+| `python helper_script/metahopper_graph.py -i RUN --bin-set final` | Write a graph catalogue without rerunning assembly |
+| `python helper_script/metahopper_annotate.py -i RUN -c CONFIG` | Bakta on saved bacterial bins |
+| `python helper_script/metahopper_pathways.py check` | Validate bundled HMM panel and executables |
+| `python helper_script/metahopper_pathways.py run -i RUN` | HMM pathway analysis on saved bins |
+| `python helper_script/metahopper_postprocess.py -i RUN -c CONFIG` | CheckM/Bakta/PathwayGenie on saved final genus bins; `--checkm-only` narrows it |
+| `python helper_script/metahopper_gene_content.py --source PROJECT -o OUT` | Separate cohort matrix from saved annotations |
+| `python helper_script/metahopper_inspect.py -i RUN` | Coverage/junction inspection with optional reference trees |
 
 ## Main pipeline flags
 
@@ -174,13 +174,13 @@ backend's bin FASTAs or launch downstream analyses.
 Run Python regressions from the checkout:
 
 ```bash
-python -m unittest discover -p 'test_*.py' -v
-node test_bin_figures.cjs
-node test_annotation_browser.cjs
-node test_pathway_browser.cjs
-node test_report_controls.cjs
-node test_graph_interactions.cjs
-node test_gene_content_browser.cjs
+python -m unittest discover -s tests -t . -p 'test_*.py' -v
+node tests/test_bin_figures.cjs
+node tests/test_annotation_browser.cjs
+node tests/test_pathway_browser.cjs
+node tests/test_report_controls.cjs
+node tests/test_graph_interactions.cjs
+node tests/test_gene_content_browser.cjs
 ```
 
 `test_report_frontend.cjs` additionally accepts a generated report path; its

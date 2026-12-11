@@ -135,7 +135,7 @@ conda run --no-capture-output -n mh-taxvamb python -c \
   "import vamb, vambcore, pycoverm, pyhmmer, pyrodigal, torch; assert torch.version.cuda is None; assert torch.zeros(1).device.type == 'cpu'; print('TaxVAMB dependencies OK')"
 
 for method in metabat2 comebin taxvamb; do
-  python "$repo/helpers/metahopper_binning.py" check --method "$method" -c "$config"
+  python "$repo/helper_script/metahopper_binning.py" check --method "$method" -c "$config"
 done
 ```
 
